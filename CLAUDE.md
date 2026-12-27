@@ -30,7 +30,8 @@ When asked to commit, follow these steps in order:
      Do not commit or push the sibling repository by yourself.
 2. Switch the dependencies from the local path to the online git repository:
    comment out the lines under `# for develop`, and uncomment the lines under `# for push`.
-   Keep the options such as `optional = true` and `features = ["cuda"]`.
+   Keep the options such as `optional = true`. Do not add `features = ["cuda"]` in the root `Cargo.toml`,
+   because the CI does not have CUDA. The `cuda` feature of each crate enables it.
 3. Check that no local path to the outside of this repository remains. Run in Git Bash at the root of the repository:
 
    ```bash
@@ -44,7 +45,8 @@ When asked to commit, follow these steps in order:
    - Do this after the step 2. While the local paths are used, `Cargo.lock` does not have the commits of the sibling repositories.
      `grep -A2 -E '^name = "del-(geo|msh|canvas|dlpack|cudarc)' Cargo.lock` should show a `source` line for every package.
      If not, abort.
-5. Run `cargo fmt`. Do not add `--all`, because it also formats the sibling repositories used by a local path.
+5. Run `cargo fmt --all`, which the CI also checks. Do this after the step 2, because it also formats the sibling repositories used by a local path.
+   Then run `cargo tree --workspace -i cudarc`. It should fail with "did not match any packages". Otherwise the CI fails without CUDA, so abort.
 6. Run `cargo clippy --workspace --all-targets --features del-splat-cudarc/cuda,del-splat-dlpack/cuda -- -D warnings`.
    - If it reports warnings or errors, abort and ask the user whether to fix them automatically.
 7. Run `cargo test --workspace --features del-splat-cudarc/cuda,del-splat-dlpack/cuda`.
