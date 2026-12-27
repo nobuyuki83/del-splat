@@ -39,7 +39,11 @@ When asked to commit, follow these steps in order:
    ```
 
    - **If either command prints anything, abort the commit** and report the lines to the user.
-4. Run `cargo update` to use the latest commits of the online repositories. `Cargo.lock` is not tracked, so the CI also uses the latest.
+4. Run `cargo update` to use the latest commits of the online repositories.
+   `Cargo.lock` is tracked, so commit it together. It fixes the commits of all the dependencies, and the CI uses the same ones.
+   - Do this after the step 2. While the local paths are used, `Cargo.lock` does not have the commits of the sibling repositories.
+     `grep -A2 -E '^name = "del-(geo|msh|canvas|dlpack|cudarc)' Cargo.lock` should show a `source` line for every package.
+     If not, abort.
 5. Run `cargo fmt`. Do not add `--all`, because it also formats the sibling repositories used by a local path.
 6. Run `cargo clippy --workspace --all-targets --features del-splat-cudarc/cuda,del-splat-dlpack/cuda -- -D warnings`.
    - If it reports warnings or errors, abort and ask the user whether to fix them automatically.
