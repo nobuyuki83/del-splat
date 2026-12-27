@@ -1,43 +1,4 @@
-pub fn render_pix_sort_depth(
-    pnt2pixcodepth: &[f32],
-    pnt2rgb: &[f32],
-    img_width: usize,
-    img_data: &mut [[f32; 3]],
-) -> anyhow::Result<()> {
-    let img_height = img_data.len() / img_width;
-    let num_pnt = pnt2pixcodepth.len() / 3;
-    // make index of point sorting
-    let idx2pnt = {
-        let mut idx2pnt: Vec<usize> = (0..num_pnt).collect();
-        idx2pnt.sort_by(|&idx0, &idx1| {
-            let z0 = pnt2pixcodepth[idx0 * 3 + 2] + 1f32;
-            let z1 = pnt2pixcodepth[idx1 * 3 + 2] + 1f32;
-            z0.partial_cmp(&z1).unwrap()
-        });
-        idx2pnt
-    };
-    for &i_point in idx2pnt.iter() {
-        let ndc_z = pnt2pixcodepth[i_point * 3 + 2];
-        if ndc_z <= -1f32 || ndc_z >= 1f32 {
-            continue;
-        } // clipping
-        let r0 = arrayref::array_ref![pnt2pixcodepth, i_point * 3, 2];
-        let rgb = arrayref::array_ref![pnt2rgb, i_point * 3, 3];
-        let ix = r0[0] as usize;
-        let iy = r0[1] as usize;
-        if ix >= img_width {
-            continue;
-        }
-        if iy >= img_height {
-            continue;
-        }
-        let ipix = iy * img_width + ix;
-        img_data[ipix][0] = rgb[0];
-        img_data[ipix][1] = rgb[1];
-        img_data[ipix][2] = rgb[2];
-    }
-    Ok(())
-}
+
 
 pub fn render_gauss_sort_depth<Path>(
     pnt2pixxydepth: &[f32],
@@ -95,6 +56,6 @@ where
             }
         }
     }
-    del_canvas::write_png_from_float_image_rgb(path, &img_shape, &img_data)?;
+    del_canvas::write_png_from_float_image(path, img_shape, 3, &img_data)?;
     Ok(())
 }

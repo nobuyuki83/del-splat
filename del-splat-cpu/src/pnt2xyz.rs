@@ -14,7 +14,7 @@ where
     for i_pnt in 0..num_pnt {
         let xyz = arrayref::array_ref![pnt2xyz, i_pnt * 3, 3];
         let rgb = arrayref::array_ref![pnt2rgb, i_pnt * 3, 3];
-        let q0 =
+        let (q0, _w) =
             del_geo_core::mat4_col_major::transform_homogeneous(transform_world2ndc, xyz).unwrap();
         let r0 =
             del_geo_core::mat2x3_col_major::mult_vec3(&transform_ndc2pix, &[q0[0], q0[1], 1f32]);
@@ -32,7 +32,7 @@ where
         img_data[ipix][2] = rgb[2];
     }
     use ::slice_of_array::SliceFlatExt; // for flat
-    del_canvas::write_png_from_float_image_rgb(path, &img_shape, img_data.flat())?;
+    del_canvas::write_png_from_float_image(path, img_shape, 3, img_data.flat())?;
     Ok(())
 }
 
@@ -43,7 +43,10 @@ fn world2pix(
 ) -> [f32; 6] {
     let mvp_grad =
         del_geo_core::mat4_col_major::jacobian_transform(&transform_world2ndc, pos_world);
-    let ndc2pix = del_geo_core::mat2x3_col_major::transform_ndc2pix(img_shape);
+    let mut ndc2pix = del_geo_core::mat2x3_col_major::transform_ndc2pix(img_shape);
+    // the translation does not contribute to the derivative
+    ndc2pix[4] = 0f32;
+    ndc2pix[5] = 0f32;
     let world2pix = del_geo_core::mat2x3_col_major::mult_mat3_col_major(&ndc2pix, &mvp_grad);
     world2pix
 }
@@ -69,7 +72,7 @@ pub fn project_gauss(
         let xyz = arrayref::array_ref![&pnt2xyz, i_pnt * 3, 3];
         let quaternion = arrayref::array_ref![&pnt2quat, i_pnt * 4, 4];
         let scale = arrayref::array_ref![&pnt2scale, i_pnt * 3, 3];
-        let ndc0 =
+        let (ndc0, _w) =
             del_geo_core::mat4_col_major::transform_homogeneous(transform_world2ndc, xyz).unwrap();
         let pos_pix =
             del_geo_core::mat2x3_col_major::mult_vec3(&transform_ndc2pix, &[ndc0[0], ndc0[1], 1.0]);

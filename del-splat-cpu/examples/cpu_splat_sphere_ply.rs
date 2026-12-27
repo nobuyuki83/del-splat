@@ -4,7 +4,8 @@ fn main() -> anyhow::Result<()> {
     // let path = "/Users/nobuyuki/project/juice_box1.ply";
     let file_path = "asset/juice_box.ply";
     let (pnt2xyz, pnt2rgb) = del_splat_cpu::io_ply::read_xyzrgb::<_>(file_path)?;
-    let aabb3 = del_msh_cpu::vtx2xyz::aabb3(&pnt2xyz, 0f32);
+    use slice_of_array::SliceNestExt; // for nest
+    let aabb3 = del_msh_cpu::vtx2xyz::aabb3(pnt2xyz.nest(), 0f32);
     let aabb3: [f32; 6] = aabb3.map(|v| v.as_());
     let img_shape = (1600usize + 1, 960usize + 1);
     let transform_world2ndc = {
@@ -32,7 +33,7 @@ fn main() -> anyhow::Result<()> {
         let num_pnt = pnt2xyz.len() / 3;
         let mut pnt2pixxyndcz = vec![0f32; num_pnt * 3];
         let mut pnt2pixrad = vec![0f32; num_pnt];
-        del_splat_cpu::splat_sphere::project(
+        del_splat_cpu::splat_circle::project(
             &pnt2xyz,
             radius,
             &transform_world2ndc,
@@ -45,23 +46,24 @@ fn main() -> anyhow::Result<()> {
     dbg!(&pnt2pixxyndcz[0..100]);
     dbg!(&pnt2pixrad[0..100]);
     {
-        let mut img_data = vec![[0f32; 3]; img_shape.0 * img_shape.1];
-        del_splat_cpu::pnt2pixxyndcz::render_pix_sort_depth(
+        let mut pix2rgb = vec![[0f32; 4]; img_shape.0 * img_shape.1];
+        del_splat_cpu::splat_point::render_pix_sort_depth(
             &pnt2pixxyndcz,
             &pnt2rgb,
             img_shape.0,
-            &mut img_data,
+            &mut pix2rgb,
         )?;
         use ::slice_of_array::SliceFlatExt; // for flat
-        del_canvas::write_png_from_float_image_rgb(
+        del_canvas::write_png_from_float_image(
             "target/del_canvas_cpu__splat_sphere__pix_sort_z.png",
-            &img_shape,
-            img_data.flat(),
+            img_shape,
+            pix2rgb[0].len(),
+            pix2rgb.flat(),
         )?;
     }
     {
         let now = std::time::Instant::now();
-        del_splat_cpu::splat_sphere::render_circle_sort_depth(
+        del_splat_cpu::splat_circle::render_circle_sort_depth(
             &pnt2pixxyndcz,
             &pnt2pixrad,
             &pnt2rgb,
@@ -119,9 +121,10 @@ fn main() -> anyhow::Result<()> {
         }
     }
     use ::slice_of_array::SliceFlatExt; // for flat
-    del_canvas::write_png_from_float_image_rgb(
+    del_canvas::write_png_from_float_image(
         "target/del_canvas_cpu__splat_sphere__tile.png",
-        &img_shape,
+        img_shape,
+        3,
         (&img_data).flat(),
     )?;
     println!("   Elapsed gaussian_tile: {:.2?}", now.elapsed());

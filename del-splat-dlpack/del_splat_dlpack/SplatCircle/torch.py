@@ -1,7 +1,5 @@
 import torch
 from .. import util_torch
-from .. import _CapsuleAsDLPack
-
 
 def from_project_spheres(
     pnt2xyz: torch.Tensor,

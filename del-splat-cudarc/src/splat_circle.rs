@@ -30,7 +30,7 @@ pub fn tile2idx_idx2pnt(
             builder
                 .launch_kernel(
                     fnc,
-                    del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32),
+                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, fnc, 0, 0).unwrap(),
                 )
                 .unwrap();
         }
@@ -79,7 +79,7 @@ pub fn tile2idx_idx2pnt(
             builder
                 .launch_kernel(
                     fnc,
-                    del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32),
+                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, fnc, 0, 0).unwrap(),
                 )
                 .unwrap();
         }
@@ -124,7 +124,7 @@ pub fn pnt2splat3_to_pnt2splat2(
         builder
             .launch_kernel(
                 func,
-                del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32),
+                del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, func, 0, 0).unwrap(),
             )
             .unwrap();
     }

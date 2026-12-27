@@ -12,10 +12,10 @@ def rasterize_pix(
 def rasterize_pix_zbuffer(
     pnt2pixxyndcz,
     pnt2rgb,
-    pix2rgb,
+    pix2color,
     pix2unitdepth,
     stream_ptr=0):
     #
     from ..del_splat_dlpack import point_splat_rasterize_pix_zbuffer
 
-    point_splat_rasterize_pix_zbuffer(pnt2pixxyndcz, pnt2rgb, pix2rgb, pix2unitdepth, stream_ptr)
+    point_splat_rasterize_pix_zbuffer(pnt2pixxyndcz, pnt2rgb, pix2color, pix2unitdepth, stream_ptr)

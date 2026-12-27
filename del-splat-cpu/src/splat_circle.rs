@@ -44,7 +44,7 @@ where
         }
     }
     use ::slice_of_array::SliceFlatExt; // for flat
-    del_canvas::write_png_from_float_image_rgb(path, &img_shape, img_data.flat())?;
+    del_canvas::write_png_from_float_image(path, img_shape, 3, img_data.flat())?;
     Ok(())
 }
 
@@ -60,7 +60,7 @@ pub fn project(
     let num_pnt = pnt2xyz.len() / 3;
     for i_pnt in 0..num_pnt {
         let pos_world0 = arrayref::array_ref![pnt2xyz, i_pnt * 3, 3];
-        let ndc0 =
+        let (ndc0, _w) =
             del_geo_core::mat4_col_major::transform_homogeneous(transform_world2ndc, pos_world0)
                 .unwrap();
         let pos_pix = del_geo_core::mat2x3_col_major::mult_vec3(

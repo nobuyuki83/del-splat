@@ -1,5 +1,4 @@
 import torch
-from .. import util_torch
 from .. import _CapsuleAsDLPack
 
 def load_ply(

@@ -39,7 +39,7 @@ pub fn circle_splat_from_project_spheres(
             let pnt2pixxyndcz =
                 unsafe { del_dlpack::slice_from_tensor_mut::<f32>(pnt2pixxyndcz) }.unwrap();
             let pnt2pixrad = unsafe { del_dlpack::slice_from_tensor_mut::<f32>(pnt2pixrad) }.unwrap();
-            del_splat_cpu::splat_sphere::project(
+            del_splat_cpu::splat_circle::project(
                 pnt2xyz,
                 radius,
                 transform_world2ndc,
@@ -54,8 +54,8 @@ pub fn circle_splat_from_project_spheres(
             cuda_check!(cu::cuInit(0)).unwrap();
             let stream = del_cudarc_sys::stream_from_u64(stream_ptr);
             let fnc = del_cudarc_sys::cache_func::get_function_cached(
-                "del_splat::splat_sphere",
-                del_splat_cuda_kernels::get("splat_sphere").unwrap(),
+                "del_splat::splat_circle",
+                del_splat_cuda_kernels::get("splat_circle").unwrap(),
                 "splat3_to_splat2",
             ).unwrap();
             let mut builder = del_cudarc_sys::Builder::new(stream);
@@ -67,7 +67,7 @@ pub fn circle_splat_from_project_spheres(
             builder.arg_u32(img_shape.0 as u32);
             builder.arg_u32(img_shape.1 as u32);
             builder.arg_f32(radius);
-            builder.launch_kernel(fnc, del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32)).unwrap();
+            builder.launch_kernel(fnc, del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, fnc, 0, 0).unwrap()).unwrap();
         },
         _ => { todo!() }
     }

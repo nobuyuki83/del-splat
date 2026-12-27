@@ -4,7 +4,8 @@ fn main() -> anyhow::Result<()> {
     // let path = "/Users/nobuyuki/project/juice_box1.ply";
     let file_path = "asset/juice_box.ply";
     let (pnt2xyz, pnt2rgb) = del_splat_cpu::io_ply::read_xyzrgb::<_>(file_path)?;
-    let aabb3 = del_msh_cpu::vtx2xyz::aabb3(&pnt2xyz, 0f32);
+    use slice_of_array::SliceNestExt; // for nest
+    let aabb3 = del_msh_cpu::vtx2xyz::aabb3(pnt2xyz.nest(), 0f32);
     dbg!(aabb3);
     let img_shape = (2000usize + 1, 1200usize + 1);
     let transform_world2ndc = {
@@ -83,9 +84,10 @@ fn main() -> anyhow::Result<()> {
                 img_data[ipix][2] = pnt2rgb[i_vtx * 3 + 2];
             }
             use ::slice_of_array::SliceFlatExt; // for flat
-            del_canvas::write_png_from_float_image_rgb(
+            del_canvas::write_png_from_float_image(
                 "target/del_canvas_cuda__02_splat_sphere__pix.png",
-                &img_shape,
+                img_shape,
+                3,
                 (&img_data).flat(),
             )?;
         } // end pixel
@@ -130,9 +132,10 @@ fn main() -> anyhow::Result<()> {
             )?;
             println!("splat: {:.2?}", now.elapsed());
             let pix2rgb = pix2rgb_dev.copy_to_host().unwrap();
-            del_canvas::write_png_from_float_image_rgb(
+            del_canvas::write_png_from_float_image(
                 "target/del_canvas_cuda__02_splat_sphere__all_gpu.png",
-                &img_shape,
+                img_shape,
+                3,
                 &pix2rgb,
             )?;
         }
@@ -169,9 +172,10 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             use ::slice_of_array::SliceFlatExt; // for flat
-            del_canvas::write_png_from_float_image_rgb(
+            del_canvas::write_png_from_float_image(
                 "target/del_canvas_cuda__02_splat_sphere__tile_cpu.png",
-                &img_shape,
+                img_shape,
+                3,
                 (&img_data).flat(),
             )?;
         }
