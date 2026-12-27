@@ -6,14 +6,20 @@ fn main() -> anyhow::Result<()> {
     let file_path = "asset/dog.ply";
     let pnt2gauss = del_splat_cpu::io_ply::read_3d_gauss_splat::<_>(file_path)?;
     let pnt2xyz = pnt2gauss.0;
-    let pnt2rgb = pnt2gauss.1;
-    let _pnt2sh = pnt2gauss.2;
+    let pnt2rgbdc = pnt2gauss.1;
+    let pnt2sh = pnt2gauss.2;
     let pnt2opacity = pnt2gauss.3;
     let pnt2scale = pnt2gauss.4;
     let pnt2quat = pnt2gauss.5;
     // pnt2gs3.iter().enumerate().for_each(|(i_pnt, a)| { dbg!(i_pnt, a.xyz); } );
-    let aabb3 = del_msh_cpu::vtx2xyz::aabb3(&pnt2xyz, 0f32);
+    use slice_of_array::SliceNestExt; // for nest
+    let aabb3 = del_msh_cpu::vtx2xyz::aabb3(pnt2xyz.nest(), 0f32);
     let img_shape = (800usize + 1, 1200usize + 1);
+    let cam_pos = [
+        (aabb3[0] + aabb3[3]) * 0.5f32,
+        (aabb3[1] + aabb3[4]) * 0.5f32,
+        (aabb3[2] + aabb3[5]) * 0.5f32 + 1.4f32,
+    ];
     let transform_world2ndc = {
         let cam_proj = del_geo_core::mat4_col_major::camera_perspective_blender(
             img_shape.0 as f32 / img_shape.1 as f32,
@@ -22,16 +28,8 @@ fn main() -> anyhow::Result<()> {
             2.0,
             true,
         );
-        let cam_modelview = del_geo_core::mat4_col_major::camera_external_blender(
-            &[
-                (aabb3[0] + aabb3[3]) * 0.5f32,
-                (aabb3[1] + aabb3[4]) * 0.5f32,
-                (aabb3[2] + aabb3[5]) * 0.5f32 + 1.4f32,
-            ],
-            0f32,
-            0f32,
-            0f32,
-        );
+        let cam_modelview =
+            del_geo_core::mat4_col_major::camera_external_blender(&cam_pos, 0f32, 0f32, 0f32);
         del_geo_core::mat4_col_major::mult_mat_col_major(&cam_proj, &cam_modelview)
     };
     // --------------------------
@@ -46,13 +44,24 @@ fn main() -> anyhow::Result<()> {
         let pnt2scale_dev = CuVec::<f32>::from_slice(&pnt2scale).unwrap();
         let pnt2quat_dev = CuVec::<f32>::from_slice(&pnt2quat).unwrap();
         let pnt2opacity_dev = CuVec::<f32>::from_slice(&pnt2opacity).unwrap();
-        let pnt2rgb_dev = CuVec::<f32>::from_slice(&pnt2rgb).unwrap();
-        //
         let num_pnt = pnt2xyz.len() / 3;
+        // view-dependent color
+        let pnt2rgb_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
+        del_splat_cudarc::pnt2sh::to_rgb(
+            stream,
+            &pnt2xyz_dev,
+            &CuVec::<f32>::from_slice(&pnt2rgbdc).unwrap(),
+            &CuVec::<f32>::from_slice(&pnt2sh).unwrap(),
+            3,
+            &cam_pos,
+            &pnt2rgb_dev,
+        )?;
+        let pnt2rgb = pnt2rgb_dev.copy_to_host().unwrap();
+        //
         let pnt2pixxydepth_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
         let pnt2pixconvinv_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
         let pnt2pixaabb_dev = CuVec::<f32>::with_capacity(num_pnt * 4).unwrap();
-        del_splat_cudarc::splat_gauss::pnt2splat3_to_pnt2splat2(
+        del_splat_cudarc::splat_gauss::project(
             stream,
             &pnt2xyz_dev,
             &pnt2scale_dev,
@@ -66,7 +75,7 @@ fn main() -> anyhow::Result<()> {
 
         let now = std::time::Instant::now();
         let tile_size = 16usize;
-        let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
+        let (_tile2idx_dev, _idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
             stream,
             (img_shape.0 as u32, img_shape.1 as u32),
             tile_size as u32,
@@ -93,8 +102,9 @@ fn main() -> anyhow::Result<()> {
 
         {
             let now = std::time::Instant::now();
-            let pix2rgb_dev = CuVec::<f32>::with_capacity(img_shape.0 * img_shape.1 * 3).unwrap();
-            del_splat_cudarc::splat_gauss::rasterize_pnt2splat2(
+            let pix2rgb_dev =
+                CuVec::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
+            del_splat_cudarc::splat_gauss::rasterize_with_tile(
                 stream,
                 (img_shape.0 as u32, img_shape.1 as u32),
                 &pix2rgb_dev,
@@ -112,9 +122,10 @@ fn main() -> anyhow::Result<()> {
                 now.elapsed()
             );
             let pix2rgb = pix2rgb_dev.copy_to_host().unwrap();
-            del_canvas::write_png_from_float_image_rgb(
+            del_canvas::write_png_from_float_image(
                 "target/del_canvas_cuda__03_splat_gauss.png",
-                &img_shape,
+                img_shape,
+                3,
                 &pix2rgb,
             )?;
         }
@@ -160,14 +171,22 @@ fn main() -> anyhow::Result<()> {
             let pnt2pixaabb = pnt2pixaabb_dev.copy_to_host().unwrap();
             println!("gaussian_naive without tile acceleration");
             let now = std::time::Instant::now();
-            del_splat_cpu::pnt2pixxyndcz::render_gauss_sort_depth(
+            let mut pix2rgb = vec![[0f32; 3]; img_shape.0 * img_shape.1];
+            del_splat_cpu::splat_gauss::rasterize(
                 &pnt2pixxydepth,
                 &pnt2pixconvinv,
                 &pnt2pixaabb,
                 &pnt2opacity,
                 &pnt2rgb,
+                img_shape.0,
+                &mut pix2rgb,
+            );
+            use slice_of_array::SliceFlatExt; // for flat
+            del_canvas::write_png_from_float_image(
+                "target/del_canvas_cuda__03_splat_gauss__cpu.png",
                 img_shape,
-                "target/del_canvas_cuda__03_splat_gauss_test_splat3_to_splat2.png",
+                3,
+                pix2rgb.flat(),
             )?;
             println!(
                 "   Elapsed gaussian_naive from Vec<Splat2>: {:.2?}",

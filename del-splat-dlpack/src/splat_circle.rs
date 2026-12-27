@@ -3,12 +3,13 @@ use pyo3::{types::PyModule, Bound, PyAny, PyResult, Python};
 
 pub fn add_functions(_py: Python, m: &Bound<PyModule>) -> PyResult<()> {
     use pyo3::prelude::PyModuleMethods;
-    m.add_function(pyo3::wrap_pyfunction!(circle_splat_from_project_spheres, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(splat_circle_project, m)?)?;
     Ok(())
 }
 
 #[pyo3::pyfunction]
-pub fn circle_splat_from_project_spheres(
+#[allow(clippy::too_many_arguments)]
+pub fn splat_circle_project(
     _py: Python<'_>,
     pnt2xyz: &Bound<'_, PyAny>,
     radius: f32,
@@ -38,8 +39,9 @@ pub fn circle_splat_from_project_spheres(
             let transform_world2ndc = arrayref::array_ref![transform_world2ndc, 0, 16];
             let pnt2pixxyndcz =
                 unsafe { del_dlpack::slice_from_tensor_mut::<f32>(pnt2pixxyndcz) }.unwrap();
-            let pnt2pixrad = unsafe { del_dlpack::slice_from_tensor_mut::<f32>(pnt2pixrad) }.unwrap();
-            del_splat_cpu::splat_sphere::project(
+            let pnt2pixrad =
+                unsafe { del_dlpack::slice_from_tensor_mut::<f32>(pnt2pixrad) }.unwrap();
+            del_splat_cpu::splat_circle::project(
                 pnt2xyz,
                 radius,
                 transform_world2ndc,
@@ -47,17 +49,18 @@ pub fn circle_splat_from_project_spheres(
                 pnt2pixxyndcz,
                 pnt2pixrad,
             );
-        },
+        }
         #[cfg(feature = "cuda")]
         dlpack::device_type_codes::GPU => {
             use del_cudarc_sys::{cu, cuda_check};
             cuda_check!(cu::cuInit(0)).unwrap();
             let stream = del_cudarc_sys::stream_from_u64(stream_ptr);
             let fnc = del_cudarc_sys::cache_func::get_function_cached(
-                "del_splat::splat_sphere",
-                del_splat_cuda_kernels::get("splat_sphere").unwrap(),
-                "splat3_to_splat2",
-            ).unwrap();
+                "del_splat::splat_circle",
+                del_splat_cuda_kernels::get("splat_circle").unwrap(),
+                "project",
+            )
+            .unwrap();
             let mut builder = del_cudarc_sys::Builder::new(stream);
             builder.arg_u32(num_pnt as u32);
             builder.arg_data(&pnt2xyz.data);
@@ -67,11 +70,22 @@ pub fn circle_splat_from_project_spheres(
             builder.arg_u32(img_shape.0 as u32);
             builder.arg_u32(img_shape.1 as u32);
             builder.arg_f32(radius);
-            builder.launch_kernel(fnc, del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32)).unwrap();
-        },
-        _ => { todo!() }
+            builder
+                .launch_kernel(
+                    fnc,
+                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+                        num_pnt as u32,
+                        fnc,
+                        0,
+                        0,
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+        }
+        _ => {
+            todo!()
+        }
     }
     Ok(())
 }
-
-

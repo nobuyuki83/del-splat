@@ -8,7 +8,7 @@
 extern "C" {
 
 __global__
-void splat3_to_splat2(
+void project(
   uint32_t num_pnt,
   float* pnt2pixxydepth,
   float* pnt2pixconvinv,
@@ -26,7 +26,9 @@ void splat3_to_splat2(
     const float* xyz = pnt2xyz + i_pnt * 3;
     const cuda::std::array<float,9> world2ndc = mat4_col_major::jacobian_transform(transform_world2ndc, xyz);
     const cuda::std::array<float,6> ndc2pix = mat2x3_col_major::transform_ndc2pix(img_w, img_h);
-    const cuda::std::array<float,6> world2pix = mat2x3_col_major::mult_mat3_col_major(ndc2pix.data(), world2ndc.data());
+    // the translation does not contribute to the derivative
+    const cuda::std::array<float,6> dndc2pix = {ndc2pix[0], ndc2pix[1], ndc2pix[2], ndc2pix[3], 0.f, 0.f};
+    const cuda::std::array<float,6> world2pix = mat2x3_col_major::mult_mat3_col_major(dndc2pix.data(), world2ndc.data());
     const auto pos_ndc = mat4_col_major::transform_homogeneous(
         transform_world2ndc, xyz);
     const float pos_scrn[3] = {pos_ndc[0], pos_ndc[1], 1.f};
@@ -54,7 +56,7 @@ void splat3_to_splat2(
 
 
 __global__
-void rasterize_splat_using_tile(
+void rasterize_with_tile(
     uint32_t img_w,
     uint32_t img_h,
     float* d_pix2rgb,

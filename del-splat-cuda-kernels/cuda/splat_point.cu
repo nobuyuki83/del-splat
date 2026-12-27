@@ -1,75 +1,69 @@
+// return false if the point is outside the view volume or the image
 __device__
-void ztest_and_write_color(
-    int i_pix,
-    float ndcz_new,
-    const float* rgb,
-    float* pix2unitz,
-    float* pix2rgb)
+bool pixel_and_unitdepth(
+    const float* pixxyndcz,
+    uint32_t width,
+    uint32_t height,
+    uint32_t& i_pix,
+    float& unitdepth)
 {
-    // depthBuf[idx] を uint32 として扱う
-    unsigned int* depthIntPtr =
-        reinterpret_cast<unsigned int*>(&pix2unitz[i_pix]);
-
-    // 現在値を読み込み
-    unsigned int oldBits = *depthIntPtr;
-    float oldDepth = __uint_as_float(oldBits);
-
-    // newDepth が既に負けているなら何もしない
-    if (ndcz_new >= oldDepth) return;
-
-    while (true) {
-        // 現在の値に対して自分の newDepth を書き込もうとする
-        unsigned int newBits = __float_as_uint(ndcz_new);
-
-        // oldBits が変わっていなければ newBits に置換される
-        unsigned int prev =
-            atomicCAS(depthIntPtr, oldBits, newBits);
-
-        if (prev == oldBits) {
-            // ★ 自分が depth を更新することに成功したので勝ち
-            //    このスレッドだけ color を書き込む
-            pix2rgb[i_pix*3+0] = rgb[0];
-            pix2rgb[i_pix*3+1] = rgb[1];
-            pix2rgb[i_pix*3+2] = rgb[2];
-            break;
-        }
-
-        // 途中で別スレッドが書き換えたので、再度比較する
-        oldBits = prev;
-        oldDepth = __uint_as_float(oldBits);
-
-        // すでに自分より手前の depth が入っていれば諦める
-        if (ndcz_new >= oldDepth) {
-            break;
-        }
-        // まだ自分の方が手前なら、再び CAS を試行
-    }
+    const float x = pixxyndcz[0];
+    const float y = pixxyndcz[1];
+    const float ndcz = pixxyndcz[2];
+    if (!(ndcz > -1.f && ndcz < 1.f)) { return false; }
+    // compare as float before the cast: casting a negative float to an integer gives 0
+    if (!(x >= 0.f && x < float(width))) { return false; }
+    if (!(y >= 0.f && y < float(height))) { return false; }
+    i_pix = static_cast<uint32_t>(y) * width + static_cast<uint32_t>(x);
+    unitdepth = 1.f - (ndcz + 1.f) * 0.5f; // large z -> small depth -> near to the viewer
+    return true;
 }
 
+// 1st pass: compute the nearest depth for each pixel.
+// The depth is non-negative, so the order of floats is the same as the order of their bits.
 extern "C" __global__
-void rasterize_zbuffer(
+void rasterize_zbuffer_depth(
     uint32_t num_pnt,
     const float* pnt2pixxyndcz,
     const float* pnt2rgb,
     float* pix2unitdepth,
-    float* pix2rgb,
-    int width,
-    int height)
+    float* pix2color,
+    uint32_t width,
+    uint32_t height,
+    uint32_t num_channel)
 {
-    int i_pnt = blockIdx.x * blockDim.x + threadIdx.x;
+    const uint32_t i_pnt = blockIdx.x * blockDim.x + threadIdx.x;
     if (i_pnt >= num_pnt) return;
-    //
-    const float* pixxy = pnt2pixxyndcz + i_pnt * 3;
+    uint32_t i_pix;
+    float unitdepth;
+    if (!pixel_and_unitdepth(pnt2pixxyndcz + i_pnt * 3, width, height, i_pix, unitdepth)) { return; }
+    atomicMin(reinterpret_cast<unsigned int*>(&pix2unitdepth[i_pix]), __float_as_uint(unitdepth));
+}
+
+// 2nd pass: only the point that has the nearest depth writes its color.
+// Writing color in the 1st pass is a race, because depth and color cannot be updated together.
+extern "C" __global__
+void rasterize_zbuffer_color(
+    uint32_t num_pnt,
+    const float* pnt2pixxyndcz,
+    const float* pnt2rgb,
+    const float* pix2unitdepth,
+    float* pix2color,
+    uint32_t width,
+    uint32_t height,
+    uint32_t num_channel)
+{
+    const uint32_t i_pnt = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i_pnt >= num_pnt) return;
+    uint32_t i_pix;
+    float unitdepth;
+    if (!pixel_and_unitdepth(pnt2pixxyndcz + i_pnt * 3, width, height, i_pix, unitdepth)) { return; }
+    if (__float_as_uint(unitdepth) != __float_as_uint(pix2unitdepth[i_pix])) { return; }
     const float* rgb = pnt2rgb + i_pnt * 3;
-    const float ndcz = pnt2pixxyndcz[i_pnt*3+2];
-    if (ndcz<-1. || ndcz>1.){ return; }
-    const float unitdepth = 1.0-(ndcz + 1.)*0.5; // large z -> small depth -> near to the viewer
-    int i_x = static_cast<uint32_t>(pixxy[0]);
-    int i_y = static_cast<uint32_t>(pixxy[1]);
-    if (i_x < 0 || i_x >= width ){ return; }
-    if (i_y < 0 || i_y >= height ){ return; }
-    int i_pix = i_y * width + i_x;
-    ztest_and_write_color(i_pix, unitdepth, rgb,
-                          pix2unitdepth,
-                          pix2rgb);
+    pix2color[i_pix * num_channel + 0] = rgb[0];
+    pix2color[i_pix * num_channel + 1] = rgb[1];
+    pix2color[i_pix * num_channel + 2] = rgb[2];
+    if (num_channel == 4) {
+        pix2color[i_pix * num_channel + 3] = 1.f;
+    }
 }

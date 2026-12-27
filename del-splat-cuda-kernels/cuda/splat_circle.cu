@@ -5,7 +5,7 @@
 
 
 extern "C" __global__
-void splat3_to_splat2(
+void project(
   uint32_t num_pnt,
   const float* pnt2xyz,
   float* pnt2pixxydepth,
@@ -91,7 +91,7 @@ void fill_index_info(
 }
 
 extern "C" __global__
-void rasterize_splat_using_tile(
+void rasterize_with_tile(
     uint32_t img_w,
     uint32_t img_h,
     float* d_pix2rgb,

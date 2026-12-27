@@ -124,6 +124,9 @@ pub trait GaussSplat3D {
     ) -> Self;
 }
 
+/// return `(pnt2xyz, pnt2rgb, pnt2sh, pnt2opacity, pnt2scale, pnt2quat)`
+/// * `pnt2rgb` - color of the DC component of the spherical harmonics
+/// * `pnt2sh` - 45 coefficients for each point. See [`crate::pnt2sh::to_rgb`]
 #[allow(clippy::type_complexity)]
 pub fn read_3d_gauss_splat<Path: AsRef<std::path::Path>>(
     path: Path,
@@ -179,8 +182,6 @@ pub fn read_3d_gauss_splat<Path: AsRef<std::path::Path>>(
         let _ = reader.read_line(&mut line)?;
         assert_eq!(line, "end_header\n");
     }
-    // let sh_c0 = 0.28209479177387814;
-    let sh_c0 = 0.5f32;
     let mut buf: Vec<u8> = Vec::new();
     reader.read_to_end(&mut buf)?;
     assert_eq!(buf.len(), 62 * num_elem * 4);
@@ -198,11 +199,7 @@ pub fn read_3d_gauss_splat<Path: AsRef<std::path::Path>>(
         let scale = parse_f32::<3>(&buf, i_elem * 62 * 4 + 55 * 4)?;
         let quaternion = parse_f32::<4>(&buf, i_elem * 62 * 4 + 58 * 4)?;
         //
-        let rgb = [
-            (rgb[0] + 0.5) * sh_c0,
-            (rgb[1] + 0.5) * sh_c0,
-            (rgb[2] + 0.5) * sh_c0,
-        ];
+        let rgb = rgb.map(|dc| 0.5 + crate::pnt2sh::SH_C0 * dc);
         let quaternion = [quaternion[1], quaternion[2], quaternion[3], quaternion[0]];
         let quaternion = del_geo_core::quaternion::normalized(&quaternion);
         {

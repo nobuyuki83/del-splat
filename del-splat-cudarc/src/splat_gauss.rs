@@ -3,7 +3,9 @@
 
 use del_cudarc_sys::{cu::CUstream, CuVec};
 
-pub fn pnt2splat3_to_pnt2splat2(
+/// project 3D Gaussians to 2D Gaussians on the image
+#[allow(clippy::too_many_arguments)]
+pub fn project(
     stream: CUstream,
     pnt2xyz: &CuVec<f32>,
     pnt2scale: &CuVec<f32>,
@@ -18,7 +20,7 @@ pub fn pnt2splat3_to_pnt2splat2(
     let fnc = del_cudarc_sys::cache_func::get_function_cached(
         "del_splat::splat_gauss",
         del_splat_cuda_kernels::get("splat_gauss").unwrap(),
-        "splat3_to_splat2",
+        "project",
     )
     .unwrap();
     {
@@ -36,14 +38,22 @@ pub fn pnt2splat3_to_pnt2splat2(
         builder
             .launch_kernel(
                 fnc,
-                del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32),
+                del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+                    num_pnt as u32,
+                    fnc,
+                    0,
+                    0,
+                )
+                .unwrap(),
             )
             .unwrap();
     }
     Ok(())
 }
 
-pub fn rasterize_pnt2splat2(
+/// rasterize 2D Gaussians. `pix2rgb_dev` should be initialized, because the color is added to it
+#[allow(clippy::too_many_arguments)]
+pub fn rasterize_with_tile(
     stream: CUstream,
     img_shape: (u32, u32),
     pix2rgb_dev: &CuVec<f32>,
@@ -57,20 +67,30 @@ pub fn rasterize_pnt2splat2(
     idx2pnt_dev: &CuVec<u32>,
 ) -> anyhow::Result<()> {
     let tile_shape = (
-        img_shape.0 / tile_size + if img_shape.0 % tile_size == 0 { 0 } else { 1 },
-        img_shape.1 / tile_size + if img_shape.1 % tile_size == 0 { 0 } else { 1 },
+        img_shape.0 / tile_size
+            + if img_shape.0.is_multiple_of(tile_size) {
+                0
+            } else {
+                1
+            },
+        img_shape.1 / tile_size
+            + if img_shape.1.is_multiple_of(tile_size) {
+                0
+            } else {
+                1
+            },
     );
     assert_eq!(tile2idx_dev.n, (tile_shape.0 * tile_shape.1 + 1) as usize);
     // gpu splat
     let cfg = del_cudarc_sys::LaunchConfig {
-        grid_dim: (tile_shape.0 as u32, tile_shape.1 as u32, 1),
-        block_dim: (tile_size as u32, tile_size as u32, 1),
+        grid_dim: (tile_shape.0, tile_shape.1, 1),
+        block_dim: (tile_size, tile_size, 1),
         shared_mem_bytes: 0,
     };
     let func = del_cudarc_sys::cache_func::get_function_cached(
         "del_splat::splat_gauss",
         del_splat_cuda_kernels::get("splat_gauss").unwrap(),
-        "rasterize_splat_using_tile",
+        "rasterize_with_tile",
     )
     .unwrap();
     {
@@ -101,8 +121,18 @@ pub fn tile2idx_idx2pnt(
     pnt2pixaabb: &CuVec<f32>,
 ) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
     let tile_shape = (
-        img_shape.0 / tile_size + if img_shape.0 % tile_size == 0 { 0 } else { 1 },
-        img_shape.1 / tile_size + if img_shape.1 % tile_size == 0 { 0 } else { 1 },
+        img_shape.0 / tile_size
+            + if img_shape.0.is_multiple_of(tile_size) {
+                0
+            } else {
+                1
+            },
+        img_shape.1 / tile_size
+            + if img_shape.1.is_multiple_of(tile_size) {
+                0
+            } else {
+                1
+            },
     );
     let num_pnt = pnt2pixxydepth.n / 3;
     let num_tile = (tile_shape.0 * tile_shape.1) as usize;
@@ -128,7 +158,13 @@ pub fn tile2idx_idx2pnt(
             builder
                 .launch_kernel(
                     fnc,
-                    del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32),
+                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+                        num_pnt as u32,
+                        fnc,
+                        0,
+                        0,
+                    )
+                    .unwrap(),
                 )
                 .unwrap();
         }
@@ -177,17 +213,21 @@ pub fn tile2idx_idx2pnt(
             builder
                 .launch_kernel(
                     func,
-                    del_cudarc_sys::LaunchConfig::for_num_elems(num_pnt as u32),
+                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+                        num_pnt as u32,
+                        func,
+                        0,
+                        0,
+                    )
+                    .unwrap(),
                 )
                 .unwrap();
         }
-        unsafe {
-            del_cudarc_sys::sort_by_key_u64::radix_sort_by_key_u64_u32(
-                stream,
-                &idx2tiledepth_dev,
-                &idx2pnt_dev,
-            )
-        }
+        del_cudarc_sys::sort_by_key_u64::radix_sort_by_key_u64_u32(
+            stream,
+            &idx2tiledepth_dev,
+            &idx2pnt_dev,
+        )
         .unwrap();
         idx2pnt_dev
     };

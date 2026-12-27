@@ -12,8 +12,18 @@ where
     PNT2AABBDEPTH: Fn(usize) -> ([f32; 4], f32),
 {
     let tile_shape = (
-        img_shape.0 / tile_size + if img_shape.0 % tile_size == 0 { 0 } else { 1 },
-        img_shape.1 / tile_size + if img_shape.1 % tile_size == 0 { 0 } else { 1 },
+        img_shape.0 / tile_size
+            + if img_shape.0.is_multiple_of(tile_size) {
+                0
+            } else {
+                1
+            },
+        img_shape.1 / tile_size
+            + if img_shape.1.is_multiple_of(tile_size) {
+                0
+            } else {
+                1
+            },
     );
     let num_tile = tile_shape.0 * tile_shape.1;
     let mut tile2ind = vec![INDEX::zero(); num_tile + 1];
@@ -110,9 +120,8 @@ pub fn check_tile2pnt_circle(
         // let pnt2splat = dev.dtoh_sync_copy(&pnt2splat_dev)?;
         let num_tile = tile_shape.0 * tile_shape.1;
         let mut tile2idx_cpu = vec![0usize; num_tile + 1];
-        for i_vtx in 0..num_pnt {
+        for (i_vtx, &rad) in pnt2pixrad.iter().enumerate().take(num_pnt) {
             let p0 = arrayref::array_ref![pnt2pixxydepth, i_vtx * 3, 2];
-            let rad = pnt2pixrad[i_vtx];
             let aabb2 = del_geo_core::aabb2::from_point(p0, rad);
             let tiles = del_geo_core::aabb2::overlapping_tiles(&aabb2, tile_size, tile_shape);
             for &i_tile in tiles.iter() {

@@ -32,7 +32,7 @@ impl del_splat_core::splat_point2::XyRgb for Point {
 
 fn main() -> anyhow::Result<()> {
     let (tri2vtx, vtx2xyz, _vtx2uv) = {
-        let mut obj = del_msh_cpu::io_obj::WavefrontObj::<usize, f32>::new();
+        let mut obj = del_msh_cpu::io_wavefront_obj::WavefrontObj::<usize, f32>::new();
         obj.load("asset/spot/spot_triangulated.obj")?;
         obj.unified_xyz_uv_as_trimesh()
     };
@@ -45,7 +45,7 @@ fn main() -> anyhow::Result<()> {
         let mut pnt2nrm = vec![];
         let mut pnt2rgb = vec![];
         let mut pnt2conv = vec![];
-        let cumsumarea = del_msh_cpu::trimesh::tri2cumsumarea(&tri2vtx, &vtx2xyz, 3);
+        let cumsumarea = del_msh_cpu::trimesh::tri2cumsumarea(&tri2vtx, vtx2xyz.as_flattened(), 3);
         // let mut reng = rand::thread_rng();
         use rand::SeedableRng;
         let mut reng = rand_chacha::ChaCha8Rng::seed_from_u64(0);
@@ -101,6 +101,7 @@ fn main() -> anyhow::Result<()> {
                 arrayref::array_ref![xyz, 0, 3],
             )
             .unwrap()
+            .0
         })
         .collect();
     let idx2pnt = {
@@ -121,13 +122,13 @@ fn main() -> anyhow::Result<()> {
     let num_pnt = pnt2xyz.len() / 3;
     for i_pnt in 0..num_pnt {
         // screen position
-        let pixx = (pnt2ndc[i_pnt * 3 + 0] + 1.0) * 0.5 * (img_shape.0 as f32);
+        let pixx = (pnt2ndc[i_pnt * 3] + 1.0) * 0.5 * (img_shape.0 as f32);
         let pixy = (1.0 - pnt2ndc[i_pnt * 3 + 1]) * 0.5 * (img_shape.1 as f32);
         pnt2pixxydepth.extend_from_slice(&[pixx, pixy, pnt2ndc[i_pnt * 3 + 2]]);
         let w = del_geo_core::mat4_col_major::to_mat3_col_major_xyz(&cam_modelview);
         use del_geo_core::mat4_col_major::transform_homogeneous;
         let xyz = arrayref::array_ref![pnt2xyz, i_pnt * 3, 3];
-        let q = transform_homogeneous(&cam_modelview, &xyz).unwrap();
+        let (q, _w) = transform_homogeneous(&cam_modelview, xyz).unwrap();
         let j: [f32; 9] = del_geo_core::mat4_col_major::jacobian_transform(&cam_projection, &q); // 3x3
         let r = [
             // 2x3
@@ -176,9 +177,10 @@ fn main() -> anyhow::Result<()> {
          */
         /*
         let img_data = del_splat_core::splat_point2::draw(&img_shape, &points);
-        del_canvas::write_png_from_float_image_rgb(
+        del_canvas::write_png_from_float_image(
             "target/points3d_pix.png",
-            &img_shape,
+            img_shape,
+            3,
             &img_data,
         )?;
          */
@@ -220,7 +222,7 @@ fn main() -> anyhow::Result<()> {
                     let e = (-0.5 * e).exp();
                     let e_out = alpha_occu * e;
                     let rgb = arrayref::array_ref![pnt2rgb, i_pnt * 3, 3];
-                    img_data[(ih * img_shape.0 + iw) * 3 + 0] += rgb[0] * e_out;
+                    img_data[(ih * img_shape.0 + iw) * 3] += rgb[0] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 1] += rgb[1] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 2] += rgb[2] * e_out;
                     alpha_occu *= 1f32 - e;
@@ -264,9 +266,10 @@ fn main() -> anyhow::Result<()> {
                    .flat_map(pix2rgb)
                    .collect();
         */
-        del_canvas::write_png_from_float_image_rgb(
+        del_canvas::write_png_from_float_image(
             "target/points3d_gaussian_tile.png",
-            &img_shape,
+            img_shape,
+            3,
             &img_data,
         )?;
         println!("   Elapsed gaussian_tile: {:.2?}", now.elapsed());
@@ -286,7 +289,7 @@ fn main() -> anyhow::Result<()> {
                     let i_pnt = idx2pnt[idx];
                     let pixaabb = arrayref::array_ref![pnt2pixaabb, i_pnt * 4, 4];
                     // front to back
-                    if !del_geo_core::aabb2::is_include_point2(&pixaabb, &[t[0], t[1]]) {
+                    if !del_geo_core::aabb2::is_include_point2(pixaabb, &[t[0], t[1]]) {
                         continue;
                     }
                     let pixmu = arrayref::array_ref![pnt2pixxydepth, i_pnt * 3, 2];
@@ -296,7 +299,7 @@ fn main() -> anyhow::Result<()> {
                     let e = (-0.5 * e).exp();
                     let e_out = alpha_occu * e;
                     let rgb = arrayref::array_ref![pnt2rgb, i_pnt * 3, 3];
-                    img_data[(ih * img_shape.0 + iw) * 3 + 0] += rgb[0] * e_out;
+                    img_data[(ih * img_shape.0 + iw) * 3] += rgb[0] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 1] += rgb[1] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 2] += rgb[2] * e_out;
                     alpha_occu *= 1f32 - e;
@@ -307,9 +310,10 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        del_canvas::write_png_from_float_image_rgb(
+        del_canvas::write_png_from_float_image(
             "target/points3d_gaussian.png",
-            &img_shape,
+            img_shape,
+            3,
             &img_data,
         )?;
         println!("   Elapsed gaussian_naive: {:.2?}", now.elapsed());
@@ -339,16 +343,17 @@ fn main() -> anyhow::Result<()> {
                         continue;
                     }
                     let rgb = arrayref::array_ref![pnt2rgb, i_pnt * 3, 3];
-                    img_data[(ih * img_shape.0 + iw) * 3 + 0] = rgb[0];
+                    img_data[(ih * img_shape.0 + iw) * 3] = rgb[0];
                     img_data[(ih * img_shape.0 + iw) * 3 + 1] = rgb[1];
                     img_data[(ih * img_shape.0 + iw) * 3 + 2] = rgb[2];
                     break;
                 }
             }
         }
-        del_canvas::write_png_from_float_image_rgb(
+        del_canvas::write_png_from_float_image(
             "target/points3d_ellipse.png",
-            &img_shape,
+            img_shape,
+            3,
             &img_data,
         )?;
         println!("   Elapsed ellipse: {:.2?}", now.elapsed());
