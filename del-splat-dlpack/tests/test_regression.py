@@ -43,12 +43,12 @@ def render_reference(pnt2pixxyndcz, pnt2rgb, num_channel):
 
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize("num_channel", [3, 4])
-def test_rasterize_pix_zbuffer(device, num_channel):
+def test_rasterize_zbuffer(device, num_channel):
     pnt2pixxyndcz, pnt2rgb = random_points(100_000)
     expected = render_reference(pnt2pixxyndcz, pnt2rgb, num_channel)
     for _ in range(5):  # repeat to detect race conditions
         pix2color = torch.zeros((HEIGHT, WIDTH, num_channel), device=device)
-        del_splat_dlpack.SplatPoint.torch.rasterize_pix_zbuffer(
+        del_splat_dlpack.SplatPoint.torch.rasterize_zbuffer(
             torch.from_numpy(pnt2pixxyndcz).to(device),
             torch.from_numpy(pnt2rgb).to(device),
             pix2color,
@@ -56,10 +56,10 @@ def test_rasterize_pix_zbuffer(device, num_channel):
         np.testing.assert_array_equal(pix2color.cpu().numpy(), expected)
 
 
-def test_rasterize_pix():
+def test_rasterize():
     pnt2pixxyndcz, pnt2rgb = random_points(5_000)
     pix2color = torch.zeros((HEIGHT, WIDTH, 3))
-    del_splat_dlpack.SplatPoint.torch.rasterize_pix(
+    del_splat_dlpack.SplatPoint.torch.rasterize(
         torch.from_numpy(pnt2pixxyndcz), torch.from_numpy(pnt2rgb), pix2color
     )
     np.testing.assert_array_equal(
@@ -68,7 +68,7 @@ def test_rasterize_pix():
 
 
 @pytest.mark.parametrize("device", DEVICES)
-def test_project_spheres(device):
+def test_project_circle(device):
     radius = 0.01
     # perspective projection of a camera at z=2 (row major)
     world2ndc = np.array(
@@ -94,7 +94,7 @@ def test_project_spheres(device):
     size = 0.5 * radius * np.array([WIDTH, HEIGHT])
     expected_rad = (size / np.linalg.norm(inv[:, :, :2], axis=1)).mean(axis=1)
 
-    pos, rad = del_splat_dlpack.SplatCircle.torch.from_project_spheres(
+    pos, rad = del_splat_dlpack.SplatCircle.torch.project(
         torch.from_numpy(xyz).to(device),
         radius,
         torch.from_numpy(world2ndc).to(device),

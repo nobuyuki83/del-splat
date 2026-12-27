@@ -1,9 +1,8 @@
 use pyo3::{types::PyModule, Bound, PyResult, Python};
 
+mod points;
 mod splat_circle;
 mod splat_point;
-mod points;
-
 
 #[pyo3::pymodule]
 #[pyo3(name = "del_splat_dlpack")]

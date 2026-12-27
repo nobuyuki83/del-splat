@@ -26,12 +26,12 @@ del-splat-cuda-kernels = {workspace = true, optional=true}
 # local crates
 
 # for develop
-del-cudarc-sys = {path = "../../del-cudarc/del-cudarc-sys", optional = true}
-del-cudarc-kernels = { path = "../../del-cudarc/del-cudarc-kernels", optional = true}
+#del-cudarc-sys = {path = "../../del-cudarc/del-cudarc-sys", optional = true}
+#del-cudarc-kernels = { path = "../../del-cudarc/del-cudarc-kernels", optional = true}
 
 # for push
-#del-cudarc-sys = {git = "https://github.com/nobuyuki83/del-cudarc.git", optional = true}
-#del-cudarc-kernels = {git = "https://github.com/nobuyuki83/del-cudarc.git", optional = true}
+del-cudarc-sys = {git = "https://github.com/nobuyuki83/del-cudarc.git", optional = true}
+del-cudarc-kernels = {git = "https://github.com/nobuyuki83/del-cudarc.git", optional = true}
 
 # not using
 #del-cudarc-safe = {git = "https://github.com/nobuyuki83/del-cudarc.git", optional = true}

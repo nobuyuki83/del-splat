@@ -28,21 +28,21 @@ def test():
     mat_mvp = np.diag([4.0, 4.0, 0.1, 1.0]).astype(np.float32)
     transform_world2ndc = torch.from_numpy(mat_mvp).to(device)
 
-    pnt2pixxyndcz, pnt2pixrad = del_splat_dlpack.SplatCircle.torch.from_project_spheres(
+    pnt2pixxyndcz, pnt2pixrad = del_splat_dlpack.SplatCircle.torch.project(
         pnt2xyz,
         0.0015,
         transform_world2ndc,
         img_shape)
 
     pix2color = torch.zeros((img_shape[1], img_shape[0], 4), device=device, dtype=torch.float32)
-    del_splat_dlpack.SplatPoint.torch.rasterize_pix_zbuffer(
+    del_splat_dlpack.SplatPoint.torch.rasterize_zbuffer(
         pnt2pixxyndcz,
         pnt2rgb,
         pix2color)
     save_tensor_image(pix2color, "../target/dlpack_juice_box_pix_gpu_zbuffer_rgba.png")
 
     pix2color = torch.zeros((img_shape[1], img_shape[0], 3), device=device, dtype=torch.float32)
-    del_splat_dlpack.SplatPoint.torch.rasterize_pix_zbuffer(
+    del_splat_dlpack.SplatPoint.torch.rasterize_zbuffer(
         pnt2pixxyndcz,
         pnt2rgb,
         pix2color)

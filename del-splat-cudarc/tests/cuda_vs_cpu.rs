@@ -55,7 +55,10 @@ fn scene() -> Scene {
 fn assert_close(a: &[f32], b: &[f32], rel: f32, abs: f32, msg: &str) {
     assert_eq!(a.len(), b.len());
     for (i, (&a, &b)) in a.iter().zip(b).enumerate() {
-        assert!((a - b).abs() <= abs + rel * b.abs(), "{msg}[{i}]: {a} vs {b}");
+        assert!(
+            (a - b).abs() <= abs + rel * b.abs(),
+            "{msg}[{i}]: {a} vs {b}"
+        );
     }
 }
 
@@ -78,7 +81,7 @@ fn gauss() {
     let xyndcz_dev = CuVec::<f32>::with_capacity(NUM_PNT * 3).unwrap();
     let covinv_dev = CuVec::<f32>::with_capacity(NUM_PNT * 3).unwrap();
     let aabb_dev = CuVec::<f32>::with_capacity(NUM_PNT * 4).unwrap();
-    del_splat_cudarc::splat_gauss::pnt2splat3_to_pnt2splat2(
+    del_splat_cudarc::splat_gauss::project(
         stream,
         &dev(&s.xyz),
         &dev(&s.scale),
@@ -97,7 +100,7 @@ fn gauss() {
         let mut xyndcz_cpu = vec![0f32; NUM_PNT * 3];
         let mut covinv_cpu = vec![0f32; NUM_PNT * 3];
         let mut aabb_cpu = vec![0f32; NUM_PNT * 4];
-        del_splat_cpu::pnt2xyz::project_gauss(
+        del_splat_cpu::splat_gauss::project(
             &s.xyz,
             &s.quat,
             &s.scale,
@@ -127,7 +130,7 @@ fn gauss() {
     assert_eq!(idx2pnt_dev.copy_to_host().unwrap(), idx2pnt);
     // rasterization
     let pix2rgb_dev = CuVec::<f32>::alloc_zeros(IMG_SHAPE.0 * IMG_SHAPE.1 * 3, stream).unwrap();
-    del_splat_cudarc::splat_gauss::rasterize_pnt2splat2(
+    del_splat_cudarc::splat_gauss::rasterize_with_tile(
         stream,
         IMG_SHAPE_U32,
         &pix2rgb_dev,
@@ -159,21 +162,29 @@ fn gauss() {
     });
     assert!(expected.iter().any(|&v| v > 0.1));
     // the GPU code stops when the accumulated alpha is over 0.999
-    assert_close(&pix2rgb_dev.copy_to_host().unwrap(), &expected, 0., 2.0e-3, "pix2rgb");
+    assert_close(
+        &pix2rgb_dev.copy_to_host().unwrap(),
+        &expected,
+        0.,
+        2.0e-3,
+        "pix2rgb",
+    );
 }
 
 #[test]
 fn sh_color() {
     let s = scene();
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(1);
-    let sh: Vec<f32> = (0..NUM_PNT * 45).map(|_| rng.random_range(-0.3..0.3)).collect();
+    let sh: Vec<f32> = (0..NUM_PNT * 45)
+        .map(|_| rng.random_range(-0.3..0.3))
+        .collect();
     let cam_pos = [0.1f32, -0.05, 2.0];
     del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
     let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
     let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
     for degree in 0..=3 {
         let rgb_dev = CuVec::<f32>::with_capacity(NUM_PNT * 3).unwrap();
-        del_splat_cudarc::splat_gauss::pnt2rgb_from_sh(
+        del_splat_cudarc::pnt2sh::to_rgb(
             stream,
             &dev(&s.xyz),
             &dev(&s.rgb),
@@ -199,7 +210,7 @@ fn circle() {
     // projection
     let xyndcz_dev = CuVec::<f32>::with_capacity(NUM_PNT * 3).unwrap();
     let rad_dev = CuVec::<f32>::with_capacity(NUM_PNT).unwrap();
-    del_splat_cudarc::splat_circle::pnt2splat3_to_pnt2splat2(
+    del_splat_cudarc::splat_circle::project(
         stream,
         &dev(&s.xyz),
         &xyndcz_dev,
@@ -226,7 +237,10 @@ fn circle() {
         assert_close(&rad, &rad_cpu, 1.0e-3, 1.0e-3, "rad");
     }
     // tile
-    let tile_shape = (IMG_SHAPE.0.div_ceil(TILE_SIZE), IMG_SHAPE.1.div_ceil(TILE_SIZE));
+    let tile_shape = (
+        IMG_SHAPE.0.div_ceil(TILE_SIZE),
+        IMG_SHAPE.1.div_ceil(TILE_SIZE),
+    );
     let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_circle::tile2idx_idx2pnt(
         stream,
         (tile_shape.0 as u32, tile_shape.1 as u32),
@@ -241,7 +255,7 @@ fn circle() {
     assert_eq!(idx2pnt_dev.copy_to_host().unwrap(), idx2pnt);
     // rasterization
     let pix2rgb_dev = CuVec::<f32>::alloc_zeros(IMG_SHAPE.0 * IMG_SHAPE.1 * 3, stream).unwrap();
-    del_splat_cudarc::splat_circle::splat(
+    del_splat_cudarc::splat_circle::rasterize_with_tile(
         stream,
         IMG_SHAPE_U32,
         &pix2rgb_dev,

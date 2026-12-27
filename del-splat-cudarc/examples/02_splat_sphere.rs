@@ -44,7 +44,7 @@ fn main() -> anyhow::Result<()> {
         let pnt2pixxydepth_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
         let pnt2pixrad_dev = CuVec::<f32>::with_capacity(num_pnt).unwrap();
         let transform_world2ndc_dev = CuVec::from_slice(&transform_world2ndc).unwrap();
-        del_splat_cudarc::splat_circle::pnt2splat3_to_pnt2splat2(
+        del_splat_cudarc::splat_circle::project(
             stream,
             &pnt2xyz_dev,
             &pnt2pixxydepth_dev,
@@ -73,13 +73,12 @@ fn main() -> anyhow::Result<()> {
                 &aabb3,
                 [1.0, 1.0, 1.0],
             );
-            for i_idx in 0..num_pnt {
-                let i_vtx = idx2vtx[i_idx];
+            for &i_vtx in &idx2vtx {
                 let pixxydepth = arrayref::array_ref![pnt2pixxyndcz, i_vtx * 3, 3];
                 let ix = pixxydepth[0] as usize;
                 let iy = pixxydepth[1] as usize;
                 let ipix = iy * img_shape.0 + ix;
-                img_data[ipix][0] = pnt2rgb[i_vtx * 3 + 0];
+                img_data[ipix][0] = pnt2rgb[i_vtx * 3];
                 img_data[ipix][1] = pnt2rgb[i_vtx * 3 + 1];
                 img_data[ipix][2] = pnt2rgb[i_vtx * 3 + 2];
             }
@@ -88,15 +87,25 @@ fn main() -> anyhow::Result<()> {
                 "target/del_canvas_cuda__02_splat_sphere__pix.png",
                 img_shape,
                 3,
-                (&img_data).flat(),
+                img_data.flat(),
             )?;
         } // end pixel
           // ---------------------------------------------------------
           // draw circles with tiles
         const TILE_SIZE: usize = 16;
         let tile_shape = (
-            img_shape.0 / TILE_SIZE + if img_shape.0 % TILE_SIZE == 0 { 0 } else { 1 },
-            img_shape.1 / TILE_SIZE + if img_shape.1 % TILE_SIZE == 0 { 0 } else { 1 },
+            img_shape.0 / TILE_SIZE
+                + if img_shape.0.is_multiple_of(TILE_SIZE) {
+                    0
+                } else {
+                    1
+                },
+            img_shape.1 / TILE_SIZE
+                + if img_shape.1.is_multiple_of(TILE_SIZE) {
+                    0
+                } else {
+                    1
+                },
         );
         let now = std::time::Instant::now();
         let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_circle::tile2idx_idx2pnt(
@@ -117,9 +126,9 @@ fn main() -> anyhow::Result<()> {
         // --------------------------------------------------------
         {
             let pix2rgb_dev =
-                CuVec::<f32>::with_capacity(img_shape.0 * img_shape.1 * 3).unwrap();
+                CuVec::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
             let now = std::time::Instant::now();
-            del_splat_cudarc::splat_circle::splat(
+            del_splat_cudarc::splat_circle::rasterize_with_tile(
                 stream,
                 (img_shape.0 as u32, img_shape.1 as u32),
                 &pix2rgb_dev,
@@ -163,10 +172,10 @@ fn main() -> anyhow::Result<()> {
                     let p0 = arrayref::array_ref![pnt2pixxydepth, i_vtx * 3, 2];
                     let rad = pnt2pixrad[i_vtx];
                     let p1 = [iw as f32 + 0.5f32, ih as f32 + 0.5f32];
-                    if del_geo_core::edge2::length(&p0, &p1) > rad {
+                    if del_geo_core::edge2::length(p0, &p1) > rad {
                         continue;
                     }
-                    img_data[i_pix][0] = pnt2rgb[i_vtx * 3 + 0];
+                    img_data[i_pix][0] = pnt2rgb[i_vtx * 3];
                     img_data[i_pix][1] = pnt2rgb[i_vtx * 3 + 1];
                     img_data[i_pix][2] = pnt2rgb[i_vtx * 3 + 2];
                 }
@@ -176,7 +185,7 @@ fn main() -> anyhow::Result<()> {
                 "target/del_canvas_cuda__02_splat_sphere__tile_cpu.png",
                 img_shape,
                 3,
-                (&img_data).flat(),
+                img_data.flat(),
             )?;
         }
         del_cudarc_sys::cuda_check!(cu::cuStreamDestroy_v2(stream)).unwrap();

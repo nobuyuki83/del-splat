@@ -1,11 +1,32 @@
-pub fn render_pix_sort_depth<const D: usize>(
+//! splatting of points: `project` them to the image, then `rasterize` these as pixels
+
+/// project points to the image
+pub fn project(
+    pnt2xyz: &[f32],
+    transform_world2ndc: &[f32; 16],
+    img_shape: (usize, usize),
+    pnt2pixxyndcz: &mut [f32],
+) {
+    assert_eq!(pnt2xyz.len(), pnt2pixxyndcz.len());
+    let transform_ndc2pix = del_geo_core::mat2x3_col_major::transform_ndc2pix(img_shape);
+    for (xyz, pixxyndcz) in pnt2xyz.chunks(3).zip(pnt2pixxyndcz.chunks_mut(3)) {
+        let xyz = arrayref::array_ref![xyz, 0, 3];
+        let (ndc, _w) =
+            del_geo_core::mat4_col_major::transform_homogeneous(transform_world2ndc, xyz).unwrap();
+        let pixxy =
+            del_geo_core::mat2x3_col_major::mult_vec3(&transform_ndc2pix, &[ndc[0], ndc[1], 1f32]);
+        pixxyndcz.copy_from_slice(&[pixxy[0], pixxy[1], ndc[2]]);
+    }
+}
+
+/// rasterize points in the order of the depth. The nearest point overwrites the others
+pub fn rasterize<const D: usize>(
     pnt2pixxyndcz: &[f32],
     pnt2rgb: &[f32],
     img_width: usize,
     pix2rgb: &mut [[f32; D]],
-) -> anyhow::Result<()>
-{
-    assert!(D==3 || D==4);
+) {
+    assert!(D == 3 || D == 4);
     let img_height = pix2rgb.len() / img_width;
     let num_pnt = pnt2pixxyndcz.len() / 3;
     // make index of point sorting
@@ -44,5 +65,4 @@ pub fn render_pix_sort_depth<const D: usize>(
             pix2rgb[ipix][3] = 1.0;
         }
     }
-    Ok(())
 }

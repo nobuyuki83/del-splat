@@ -1,7 +1,7 @@
 import torch
 from .. import util_torch
 
-def from_project_spheres(
+def project(
     pnt2xyz: torch.Tensor,
     radius: float,
     transform_world2ndc: torch.Tensor,
@@ -26,7 +26,7 @@ def from_project_spheres(
     #
     from .. import SplatCircle
 
-    SplatCircle.from_project_spheres(
+    SplatCircle.project(
        util_torch.to_dlpack_safe(pnt2xyz, stream_ptr),
        radius,
        util_torch.to_dlpack_safe(transform_world2ndc, stream_ptr),

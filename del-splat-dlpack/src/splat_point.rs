@@ -3,13 +3,13 @@ use pyo3::{types::PyModule, Bound, PyAny, PyResult, Python};
 
 pub fn add_functions(_py: Python, m: &Bound<PyModule>) -> PyResult<()> {
     use pyo3::prelude::PyModuleMethods;
-    m.add_function(pyo3::wrap_pyfunction!(point_splat_rasterize_pix, m)?)?;
-    m.add_function(pyo3::wrap_pyfunction!(point_splat_rasterize_pix_zbuffer, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(splat_point_rasterize, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(splat_point_rasterize_zbuffer, m)?)?;
     Ok(())
 }
 
 #[pyo3::pyfunction]
-pub fn point_splat_rasterize_pix(
+pub fn splat_point_rasterize(
     _py: Python<'_>,
     pnt2pixxyndcz: &Bound<'_, PyAny>,
     pnt2rgb: &Bound<'_, PyAny>,
@@ -35,16 +35,22 @@ pub fn point_splat_rasterize_pix(
             let pix2rgb = unsafe { del_dlpack::slice_from_tensor_mut::<f32>(pix2rgb) }.unwrap();
             use slice_of_array::SliceNestExt;
             let pix2rgb: &mut [[f32; 3]] = pix2rgb.nest_mut();
-            del_splat_cpu::splat_point::render_pix_sort_depth(pnt2pixxyndcz, pnt2rgb, img_width as usize, pix2rgb).unwrap();
-        },
-        _ => { todo!() }
+            del_splat_cpu::splat_point::rasterize(
+                pnt2pixxyndcz,
+                pnt2rgb,
+                img_width as usize,
+                pix2rgb,
+            );
+        }
+        _ => {
+            todo!()
+        }
     }
     Ok(())
 }
 
-
 #[pyo3::pyfunction]
-pub fn point_splat_rasterize_pix_zbuffer(
+pub fn splat_point_rasterize_zbuffer(
     _py: Python<'_>,
     pnt2pixxyndcz: &Bound<'_, PyAny>,
     pnt2rgb: &Bound<'_, PyAny>,
@@ -64,7 +70,8 @@ pub fn point_splat_rasterize_pix_zbuffer(
     //
     del_dlpack::check_2d_tensor::<f32>(pnt2pixxyndcz, num_pnt, 3, device).unwrap();
     del_dlpack::check_2d_tensor::<f32>(pnt2rgb, num_pnt, 3, device).unwrap();
-    del_dlpack::check_3d_tensor::<f32>(pix2color, img_height, img_width, num_channel, device).unwrap();
+    del_dlpack::check_3d_tensor::<f32>(pix2color, img_height, img_width, num_channel, device)
+        .unwrap();
     del_dlpack::check_2d_tensor::<f32>(pix2unitdepth, img_height, img_width, device).unwrap();
     //
     match device {
@@ -77,15 +84,27 @@ pub fn point_splat_rasterize_pix_zbuffer(
             match num_channel {
                 3 => {
                     let pix2color: &mut [[f32; 3]] = pix2color.nest_mut();
-                    del_splat_cpu::splat_point::render_pix_sort_depth(pnt2pixxyndcz, pnt2rgb, img_width as usize, pix2color).unwrap();
-                },
+                    del_splat_cpu::splat_point::rasterize(
+                        pnt2pixxyndcz,
+                        pnt2rgb,
+                        img_width as usize,
+                        pix2color,
+                    );
+                }
                 4 => {
                     let pix2color: &mut [[f32; 4]] = pix2color.nest_mut();
-                    del_splat_cpu::splat_point::render_pix_sort_depth(pnt2pixxyndcz, pnt2rgb, img_width as usize, pix2color).unwrap();
-                },
-                _ => {unreachable!()}
+                    del_splat_cpu::splat_point::rasterize(
+                        pnt2pixxyndcz,
+                        pnt2rgb,
+                        img_width as usize,
+                        pix2color,
+                    );
+                }
+                _ => {
+                    unreachable!()
+                }
             }
-        },
+        }
         #[cfg(feature = "cuda")]
         dlpack::device_type_codes::GPU => {
             use del_cudarc_sys::{cu, cuda_check};
@@ -94,7 +113,7 @@ pub fn point_splat_rasterize_pix_zbuffer(
             // 1st pass resolves the nearest depth, 2nd pass writes the color of the nearest point
             for func_name in ["rasterize_zbuffer_depth", "rasterize_zbuffer_color"] {
                 let func = del_cudarc_sys::cache_func::get_function_cached(
-                    "del-splat::splat_point",
+                    "del_splat::splat_point",
                     del_splat_cuda_kernels::get("splat_point").unwrap(),
                     func_name,
                 )
@@ -121,8 +140,10 @@ pub fn point_splat_rasterize_pix_zbuffer(
                     )
                     .unwrap();
             }
-        },
-        _ => { todo!() }
+        }
+        _ => {
+            todo!()
+        }
     }
     Ok(())
 }

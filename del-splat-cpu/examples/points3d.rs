@@ -122,13 +122,13 @@ fn main() -> anyhow::Result<()> {
     let num_pnt = pnt2xyz.len() / 3;
     for i_pnt in 0..num_pnt {
         // screen position
-        let pixx = (pnt2ndc[i_pnt * 3 + 0] + 1.0) * 0.5 * (img_shape.0 as f32);
+        let pixx = (pnt2ndc[i_pnt * 3] + 1.0) * 0.5 * (img_shape.0 as f32);
         let pixy = (1.0 - pnt2ndc[i_pnt * 3 + 1]) * 0.5 * (img_shape.1 as f32);
         pnt2pixxydepth.extend_from_slice(&[pixx, pixy, pnt2ndc[i_pnt * 3 + 2]]);
         let w = del_geo_core::mat4_col_major::to_mat3_col_major_xyz(&cam_modelview);
         use del_geo_core::mat4_col_major::transform_homogeneous;
         let xyz = arrayref::array_ref![pnt2xyz, i_pnt * 3, 3];
-        let (q, _w) = transform_homogeneous(&cam_modelview, &xyz).unwrap();
+        let (q, _w) = transform_homogeneous(&cam_modelview, xyz).unwrap();
         let j: [f32; 9] = del_geo_core::mat4_col_major::jacobian_transform(&cam_projection, &q); // 3x3
         let r = [
             // 2x3
@@ -222,7 +222,7 @@ fn main() -> anyhow::Result<()> {
                     let e = (-0.5 * e).exp();
                     let e_out = alpha_occu * e;
                     let rgb = arrayref::array_ref![pnt2rgb, i_pnt * 3, 3];
-                    img_data[(ih * img_shape.0 + iw) * 3 + 0] += rgb[0] * e_out;
+                    img_data[(ih * img_shape.0 + iw) * 3] += rgb[0] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 1] += rgb[1] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 2] += rgb[2] * e_out;
                     alpha_occu *= 1f32 - e;
@@ -289,7 +289,7 @@ fn main() -> anyhow::Result<()> {
                     let i_pnt = idx2pnt[idx];
                     let pixaabb = arrayref::array_ref![pnt2pixaabb, i_pnt * 4, 4];
                     // front to back
-                    if !del_geo_core::aabb2::is_include_point2(&pixaabb, &[t[0], t[1]]) {
+                    if !del_geo_core::aabb2::is_include_point2(pixaabb, &[t[0], t[1]]) {
                         continue;
                     }
                     let pixmu = arrayref::array_ref![pnt2pixxydepth, i_pnt * 3, 2];
@@ -299,7 +299,7 @@ fn main() -> anyhow::Result<()> {
                     let e = (-0.5 * e).exp();
                     let e_out = alpha_occu * e;
                     let rgb = arrayref::array_ref![pnt2rgb, i_pnt * 3, 3];
-                    img_data[(ih * img_shape.0 + iw) * 3 + 0] += rgb[0] * e_out;
+                    img_data[(ih * img_shape.0 + iw) * 3] += rgb[0] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 1] += rgb[1] * e_out;
                     img_data[(ih * img_shape.0 + iw) * 3 + 2] += rgb[2] * e_out;
                     alpha_occu *= 1f32 - e;
@@ -343,7 +343,7 @@ fn main() -> anyhow::Result<()> {
                         continue;
                     }
                     let rgb = arrayref::array_ref![pnt2rgb, i_pnt * 3, 3];
-                    img_data[(ih * img_shape.0 + iw) * 3 + 0] = rgb[0];
+                    img_data[(ih * img_shape.0 + iw) * 3] = rgb[0];
                     img_data[(ih * img_shape.0 + iw) * 3 + 1] = rgb[1];
                     img_data[(ih * img_shape.0 + iw) * 3 + 2] = rgb[2];
                     break;

@@ -1,7 +1,7 @@
 import torch
 from .. import util_torch
 
-def rasterize_pix(
+def rasterize(
     pnt2pixxyndcz: torch.Tensor,
     pnt2rgb: torch.Tensor,
     pix2color: torch.Tensor):
@@ -24,14 +24,14 @@ def rasterize_pix(
     #
     from .. import SplatPoint
 
-    SplatPoint.rasterize_pix(
+    SplatPoint.rasterize(
         util_torch.to_dlpack_safe(pnt2pixxyndcz,stream_ptr),
         util_torch.to_dlpack_safe(pnt2rgb,stream_ptr),
         util_torch.to_dlpack_safe(pix2color,stream_ptr),
         stream_ptr)
 
 
-def rasterize_pix_zbuffer(
+def rasterize_zbuffer(
         pnt2pixxyndcz,
         pnt2rgb,
         pix2color):
@@ -59,7 +59,7 @@ def rasterize_pix_zbuffer(
     #
     from .. import SplatPoint
 
-    SplatPoint.rasterize_pix_zbuffer(
+    SplatPoint.rasterize_zbuffer(
         util_torch.to_dlpack_safe(pnt2pixxyndcz,stream_ptr),
         util_torch.to_dlpack_safe(pnt2rgb,stream_ptr),
         util_torch.to_dlpack_safe(pix2color,stream_ptr),

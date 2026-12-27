@@ -22,7 +22,11 @@ pub fn basis(dir: &[f32; 3], degree: usize) -> [f32; NUM_COEFF + 1] {
             // `sph_coeff_buffer` returns the real/imaginary part of the *complex* SH.
             // The orthonormal *real* SH is sqrt(2) times larger except for m = 0
             let is_m_zero = i == l * l + l;
-            let scale = if is_m_zero { 1f64 } else { std::f64::consts::SQRT_2 };
+            let scale = if is_m_zero {
+                1f64
+            } else {
+                std::f64::consts::SQRT_2
+            };
             res[i] = (buffer[i] * scale) as f32;
         }
     }

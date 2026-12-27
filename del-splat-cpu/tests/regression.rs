@@ -83,8 +83,12 @@ fn gauss_projection_matches_finite_difference() {
     let world2ndc = perspective_world2ndc();
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(0);
     let num_pnt = 200;
-    let xyz: Vec<f32> = (0..num_pnt * 3).map(|_| rng.random_range(-0.3..0.3)).collect();
-    let scale: Vec<f32> = (0..num_pnt * 3).map(|_| rng.random_range(0.02..0.1)).collect();
+    let xyz: Vec<f32> = (0..num_pnt * 3)
+        .map(|_| rng.random_range(-0.3..0.3))
+        .collect();
+    let scale: Vec<f32> = (0..num_pnt * 3)
+        .map(|_| rng.random_range(0.02..0.1))
+        .collect();
     let quat: Vec<f32> = (0..num_pnt)
         .flat_map(|_| {
             let q: [f32; 4] = std::array::from_fn(|_| rng.random_range(-1.0..1.0));
@@ -95,7 +99,7 @@ fn gauss_projection_matches_finite_difference() {
     let mut xyndcz = vec![0f32; num_pnt * 3];
     let mut covinv = vec![0f32; num_pnt * 3];
     let mut aabb = vec![0f32; num_pnt * 4];
-    del_splat_cpu::pnt2xyz::project_gauss(
+    del_splat_cpu::splat_gauss::project(
         &xyz,
         &quat,
         &scale,
@@ -134,7 +138,12 @@ fn gauss_projection_matches_finite_difference() {
         let (hx, hy) = (3.0 * cov[0].sqrt(), 3.0 * cov[2].sqrt());
         let expected = [r[0] - hx, r[1] - hy, r[0] + hx, r[1] + hy];
         for k in 0..4 {
-            assert_close(aabb[i * 4 + k] as f64, expected[k], 1.0e-2 * hx.max(hy), "aabb");
+            assert_close(
+                aabb[i * 4 + k] as f64,
+                expected[k],
+                1.0e-2 * hx.max(hy),
+                "aabb",
+            );
         }
     }
 }
@@ -155,7 +164,7 @@ fn point_rendering_occludes_and_clips() {
     let mut rgb = vec![1f32; 8 * 3];
     rgb[0..3].copy_from_slice(&[0.2, 0.4, 0.6]);
     let mut img = [[0f32; 4]; 4 * 3];
-    del_splat_cpu::splat_point::render_pix_sort_depth(&xyndcz, &rgb, 4, &mut img).unwrap();
+    del_splat_cpu::splat_point::rasterize(&xyndcz, &rgb, 4, &mut img);
     let mut expected = [[0f32; 4]; 4 * 3];
     expected[2 * 4 + 1] = [0.2, 0.4, 0.6, 1.0];
     assert_eq!(img, expected);
@@ -178,7 +187,10 @@ fn tiles_list_overlapping_points_in_depth_order() {
     let (tile2idx, idx2pnt) = del_splat_cpu::tile_acceleration::tile2pnt_circle::<usize>(
         &xyndcz, &rad, IMG_SHAPE, TILE_SIZE,
     );
-    let (nw, nh) = (IMG_SHAPE.0.div_ceil(TILE_SIZE), IMG_SHAPE.1.div_ceil(TILE_SIZE));
+    let (nw, nh) = (
+        IMG_SHAPE.0.div_ceil(TILE_SIZE),
+        IMG_SHAPE.1.div_ceil(TILE_SIZE),
+    );
     assert_eq!(tile2idx.len(), nw * nh + 1);
     assert_eq!(tile2idx[nw * nh], idx2pnt.len());
     for (ih, iw) in itertools::iproduct!(0..nh, 0..nw) {
@@ -192,7 +204,10 @@ fn tiles_list_overlapping_points_in_depth_order() {
             })
             .collect();
         expected.sort_by(|&i, &j| xyndcz[i * 3 + 2].total_cmp(&xyndcz[j * 3 + 2]));
-        assert_eq!(&idx2pnt[tile2idx[i_tile]..tile2idx[i_tile + 1]], &expected[..]);
+        assert_eq!(
+            &idx2pnt[tile2idx[i_tile]..tile2idx[i_tile + 1]],
+            &expected[..]
+        );
     }
 }
 
@@ -205,21 +220,28 @@ fn gauss_rendering_composites_front_to_back() {
     let aabb = [4.5, 2.5, 16.5, 14.5, 4.5, 2.5, 16.5, 14.5f32];
     let opacity = [0.8, 0.5f32];
     let rgb = [1., 0., 0., 0., 1., 0f32];
-    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("gauss_composite.png");
-    del_splat_cpu::pnt2pixxyndcz::render_gauss_sort_depth(
-        &xyndcz, &covinv, &aabb, &opacity, &rgb, img_shape, &path,
-    )
-    .unwrap();
-    let (img, shape, depth) = del_canvas::load_image_as_float_array(&path).unwrap();
-    assert_eq!((shape, depth), (img_shape, 3));
+    let mut img = vec![[0f32; 3]; img_shape.0 * img_shape.1];
+    del_splat_cpu::splat_gauss::rasterize(
+        &xyndcz,
+        &covinv,
+        &aabb,
+        &opacity,
+        &rgb,
+        img_shape.0,
+        &mut img,
+    );
     for (ih, iw) in itertools::iproduct!(0..img_shape.1, 0..img_shape.0) {
         let (dx, dy) = (iw as f64 - 10., ih as f64 - 8.);
         let inside = dx.abs() <= 6. && dy.abs() <= 6.;
-        let g = if inside { (-(dx * dx + dy * dy) / 8.).exp() } else { 0. };
+        let g = if inside {
+            (-(dx * dx + dy * dy) / 8.).exp()
+        } else {
+            0.
+        };
         let expected = [(1. - 0.5 * g) * 0.8 * g, 0.5 * g, 0.];
         for k in 0..3 {
-            let v = img[(ih * img_shape.0 + iw) * 3 + k] as f64;
-            assert_close(v, expected[k], 1.5 / 255., "pixel"); // 8-bit quantization
+            let v = img[ih * img_shape.0 + iw][k] as f64;
+            assert_close(v, expected[k], 1.0e-6, "pixel");
         }
     }
 }
@@ -244,7 +266,12 @@ fn ply_files_are_loaded() {
     assert!(opacity.iter().all(|v| (0.0..=1.0).contains(v)));
     assert!(scale.iter().all(|&v| v > 0.0));
     for q in quat.chunks(4) {
-        assert_close(q.iter().map(|v| (v * v) as f64).sum(), 1.0, 1.0e-4, "quaternion norm");
+        assert_close(
+            q.iter().map(|v| (v * v) as f64).sum(),
+            1.0,
+            1.0e-4,
+            "quaternion norm",
+        );
     }
 }
 
@@ -321,4 +348,71 @@ fn sh_color_matches_original_formula() {
         }
     }
     assert!(num_clamped > 0);
+}
+
+/// the images rasterized with and without the tiles should be the same
+#[test]
+fn rasterization_with_tile_matches_without_tile() {
+    const TILE_SIZE: usize = 16;
+    let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(3);
+    let num_pnt = 1000;
+    let (mut xyndcz, mut rad, mut covinv, mut aabb) = (vec![], vec![], vec![], vec![]);
+    for _ in 0..num_pnt {
+        let x = rng.random_range(-20.0..IMG_SHAPE.0 as f32 + 20.0);
+        let y = rng.random_range(-20.0..IMG_SHAPE.1 as f32 + 20.0);
+        xyndcz.extend([x, y, rng.random_range(-1.2..1.2f32)]); // some are clipped
+        rad.push(rng.random_range(0.5..10.0f32));
+        let ci = [
+            rng.random_range(0.1..1.0f32),
+            rng.random_range(-0.05..0.05),
+            rng.random_range(0.1..1.0),
+        ];
+        let b = del_geo_core::aabb2::scale(&del_geo_core::mat2_sym::aabb2(&ci), 3.0);
+        aabb.extend(del_geo_core::aabb2::translate(&b, &[x, y]));
+        covinv.extend(ci);
+    }
+    let opacity: Vec<f32> = (0..num_pnt).map(|_| rng.random_range(0.1..1.0)).collect();
+    let rgb: Vec<f32> = (0..num_pnt * 3)
+        .map(|_| rng.random_range(0.1..1.0))
+        .collect();
+    let black = vec![[0f32; 3]; IMG_SHAPE.0 * IMG_SHAPE.1];
+    let w = IMG_SHAPE.0;
+    {
+        let (mut img0, mut img1) = (black.clone(), black.clone());
+        del_splat_cpu::splat_gauss::rasterize(
+            &xyndcz, &covinv, &aabb, &opacity, &rgb, w, &mut img0,
+        );
+        let (tile2idx, idx2pnt) = del_splat_cpu::tile_acceleration::tile2pnt_gauss::<usize>(
+            &xyndcz, &aabb, IMG_SHAPE, TILE_SIZE,
+        );
+        del_splat_cpu::splat_gauss::rasterize_with_tile(
+            &xyndcz, &covinv, &aabb, &opacity, &rgb, TILE_SIZE, &tile2idx, &idx2pnt, w, &mut img1,
+        );
+        assert!(img0 != black);
+        assert!(img0 == img1);
+    }
+    {
+        let (mut img0, mut img1) = (black.clone(), black.clone());
+        del_splat_cpu::splat_circle::rasterize(&xyndcz, &rad, &rgb, w, &mut img0);
+        let (tile2idx, idx2pnt) = del_splat_cpu::tile_acceleration::tile2pnt_circle::<usize>(
+            &xyndcz, &rad, IMG_SHAPE, TILE_SIZE,
+        );
+        del_splat_cpu::splat_circle::rasterize_with_tile(
+            &xyndcz, &rad, &rgb, TILE_SIZE, &tile2idx, &idx2pnt, w, &mut img1,
+        );
+        assert!(img0 != black);
+        // a pixel exactly on the circle boundary may differ by the rounding error
+        let num_diff = img0.iter().zip(&img1).filter(|(a, b)| a != b).count();
+        assert!(num_diff <= 2, "{num_diff} pixels are different");
+    }
+}
+
+#[test]
+fn point_and_circle_have_the_same_center() {
+    let xyz = [0.1f32, -0.2, 0.3, -0.3, 0.2, -0.1];
+    let (mut a, mut b, mut rad) = ([0f32; 6], [0f32; 6], [0f32; 2]);
+    let m = perspective_world2ndc();
+    del_splat_cpu::splat_point::project(&xyz, &m, IMG_SHAPE, &mut a);
+    del_splat_cpu::splat_circle::project(&xyz, 0.01, &m, IMG_SHAPE, &mut b, &mut rad);
+    assert_eq!(a, b);
 }

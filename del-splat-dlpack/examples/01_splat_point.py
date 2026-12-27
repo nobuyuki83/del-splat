@@ -23,14 +23,14 @@ class PointsWithColor:
         win_w, win_h = win_shape
         transform_world2ndc = torch.from_numpy(mat_mvp).to(self.device)
 
-        pnt2pixxyndcz, pnt2pixrad = del_splat_dlpack.SplatCircle.torch.from_project_spheres(
+        pnt2pixxyndcz, pnt2pixrad = del_splat_dlpack.SplatCircle.torch.project(
             self.pnt2xyz,
             0.0015,
             transform_world2ndc,
             (win_w,win_h))
 
         self.pix2color_float = torch.zeros((win_h, win_h, 4), dtype=torch.float32, device=pnt2pixxyndcz.device)
-        del_splat_dlpack.SplatPoint.torch.rasterize_pix_zbuffer(
+        del_splat_dlpack.SplatPoint.torch.rasterize_zbuffer(
             pnt2pixxyndcz,
             self.pnt2rgb,
             self.pix2color_float)
