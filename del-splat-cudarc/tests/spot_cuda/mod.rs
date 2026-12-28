@@ -65,8 +65,8 @@ impl Renderer {
             .unwrap();
             let img = zeros(num_val);
             splat_gauss::rasterize_with_tile(
-                stream, img_shape, &img, &xyndcz, &covinv, &aabb, &opacity, &rgb, TILE_SIZE,
-                &tile2idx, &idx2pnt,
+                stream, img_shape, &img, &xyndcz, &covinv, &opacity, &rgb, TILE_SIZE, &tile2idx,
+                &idx2pnt,
             )
             .unwrap();
             let coeff = 2. / (num_val * views.len()) as f32;
@@ -84,7 +84,6 @@ impl Renderer {
                 &CuVec::from_slice(&dw_img).unwrap(),
                 &xyndcz,
                 &covinv,
-                &aabb,
                 &opacity,
                 &rgb,
                 TILE_SIZE,

@@ -140,10 +140,15 @@ impl<'a> Splat<'a> {
         del_geo_core::aabb2::is_include_point2(aabb, p)
     }
 
+    /// squared distance from the center to `t` in the unit of the standard deviation
+    fn dist2(&self, t: &[f32; 2]) -> f32 {
+        let t0 = del_geo_core::vec2::sub(t, self.pos_pix());
+        del_geo_core::mat2_sym::mult_vec_from_both_sides(self.sigma_inv(), &t0, &t0)
+    }
+
     /// value of the Gaussian at `t` without the opacity. The peak is one
     fn weight(&self, t: &[f32; 2]) -> f32 {
-        let t0 = del_geo_core::vec2::sub(t, self.pos_pix());
-        let e = del_geo_core::mat2_sym::mult_vec_from_both_sides(self.sigma_inv(), &t0, &t0);
+        let e = self.dist2(t);
         assert!(e >= 0f32);
         (-0.5 * e).exp()
     }
@@ -275,11 +280,15 @@ pub struct Cutoff {
     pub alpha: f32,
     /// ignore the Gaussians behind if the transmittance is smaller than this value
     pub transfer: f32,
+    /// Ignore the Gaussian if the squared distance from its center to the pixel is larger than this
+    /// value. The unit is the standard deviation
+    pub dist2: f32,
 }
 
 const CUTOFF: Cutoff = Cutoff {
     alpha: 1.0e-3,
     transfer: 0.01,
+    dist2: crate::splat_gauss::DIST2_MAX,
 };
 
 /// rasterize 2D Gaussians. `idx2point` should be sorted from front to back in each tile
@@ -335,7 +344,7 @@ fn rasterize_with_cutoff(
                 i_point * NDOF_GAUSS,
                 NDOF_GAUSS
             ]);
-            if !splat.is_include_point(&pos_pix) {
+            if !splat.is_include_point(&pos_pix) || splat.dist2(&pos_pix) > cutoff.dist2 {
                 continue;
             }
             let alpha = gauss.opacity() * splat.weight(&pos_pix);
@@ -435,7 +444,7 @@ pub fn diff_point2gauss_with_cutoff(
                     i_point * NDOF_GAUSS,
                     NDOF_GAUSS
                 ]);
-                if !splat.is_include_point(&pix_center) {
+                if !splat.is_include_point(&pix_center) || splat.dist2(&pix_center) > cutoff.dist2 {
                     continue;
                 }
                 let alpha = gauss.opacity() * splat.weight(&pix_center);
@@ -552,6 +561,9 @@ where
             let (pos_pix, sig_inv, rgb, alpha) = splat2.property();
             let t0 = [t[0] - pos_pix[0], t[1] - pos_pix[1]];
             let e = del_geo_core::mat2_sym::mult_vec_from_both_sides(sig_inv, &t0, &t0);
+            if e > crate::splat_gauss::DIST2_MAX {
+                continue;
+            }
             let e = (-0.5 * e).exp() * alpha;
             let e_out = alpha_occu * e;
             img_data[(ih * img_shape.0 + iw) * 3] += rgb[0] * e_out;
@@ -616,6 +628,7 @@ mod tests {
         let cutoff = Cutoff {
             alpha: 1.0e-7,
             transfer: 1.0e-6,
+            dist2: f32::INFINITY,
         };
         let mvp = world2ndc();
         let point2gauss = scene();

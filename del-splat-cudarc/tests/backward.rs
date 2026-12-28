@@ -102,7 +102,6 @@ fn backward(
         &dev(dw_pix2rgb),
         &xyndcz,
         &covinv,
-        &aabb,
         &dev(&columns(gauss, NDOF_GAUSS, 6..7)),
         &dev(&columns(gauss, NDOF_GAUSS, 3..6)),
         tile_size,
@@ -204,6 +203,7 @@ fn gradient_matches_cpu() {
         cpu::Cutoff {
             alpha: 0.,
             transfer: 1.0e-3,
+            dist2: del_splat_cpu::splat_gauss::DIST2_MAX,
         },
     );
     // a block has 25 and 100 threads for the size of 5 and 10. The last warp is not full
@@ -217,12 +217,7 @@ fn gradient_matches_cpu() {
 }
 
 /// projection and rasterization on GPU
-fn render(
-    stream: CUstream,
-    gauss: &[f32],
-    mvp: &[f32; 16],
-    is_large_box: bool,
-) -> (Vec<f32>, Vec<f32>) {
+fn render(stream: CUstream, gauss: &[f32], mvp: &[f32; 16]) -> (Vec<f32>, Vec<f32>) {
     let n = gauss.len() / NDOF_GAUSS;
     let [xyndcz, covinv, aabb] = [3, 3, 4].map(|k| CuVec::<f32>::with_capacity(n * k).unwrap());
     splat_gauss::project(
@@ -237,11 +232,6 @@ fn render(
         IMG_SHAPE_U32,
     )
     .unwrap();
-    let aabb = if is_large_box {
-        dev(&[-1000f32, -1000., 1000., 1000.].repeat(n))
-    } else {
-        aabb
-    };
     let (tile2idx, idx2pnt) = splat_gauss::tile2idx_idx2pnt(
         stream,
         IMG_SHAPE_U32,
@@ -258,7 +248,6 @@ fn render(
         &pix2rgb,
         &xyndcz,
         &covinv,
-        &aabb,
         &dev(&columns(gauss, NDOF_GAUSS, 6..7)),
         &dev(&columns(gauss, NDOF_GAUSS, 3..6)),
         16,
@@ -285,22 +274,30 @@ fn render(
 fn gradient_matches_finite_difference() {
     let stream = stream();
     let mvp = world2ndc();
-    let mut gauss = random_gaussians(4, 0.08..0.2);
-    // near the center of the image, and not opaque to avoid the discontinuity where the pixel is finished
+    // The Gaussians are so large that all the pixels are inside the ellipse of three standard deviations.
+    // This avoids the discontinuity at the boundary. They are not opaque to avoid the discontinuity
+    // where the pixel is finished
+    let mut gauss = random_gaussians(4, 0.5..0.8);
     for g in gauss.chunks_mut(NDOF_GAUSS) {
         g[0..3].iter_mut().for_each(|x| *x *= 0.3);
         g[6] = g[6].min(0.7);
     }
     let weight = dw_pix2rgb();
-    // the bounding box is large to avoid the discontinuity
     let loss = |gauss: &[f32]| -> f64 {
-        let img = render(stream, gauss, &mvp, true).0;
+        let img = render(stream, gauss, &mvp).0;
         img.iter()
             .zip(&weight)
             .map(|(&a, &b)| a as f64 * b as f64)
             .sum()
     };
-    let splat = render(stream, &gauss, &mvp, true).1;
+    let splat = render(stream, &gauss, &mvp).1;
+    for s in splat.chunks(NDOF_SPLAT) {
+        for (x, y) in [(0., 0.), (160., 0.), (0., 160.), (160., 160.)] {
+            let (x, y) = (x - s[0], y - s[1]);
+            let dist2 = s[2] * x * x + 2. * s[3] * x * y + s[4] * y * y;
+            assert!(dist2 < 8., "{dist2}");
+        }
+    }
     let grad = backward(stream, &gauss, &splat, &mvp, &weight, 16, 0.);
     let diff: Vec<f32> = (0..gauss.len())
         .map(|i| {
@@ -335,7 +332,7 @@ fn gradient_of_invisible_points() {
     };
     let mut gauss = random_gaussians(1000, 0.01..0.05);
     gauss[0..3].fill(0.); // exactly at the camera
-    let splat = render(stream, &gauss, &mvp, false).1;
+    let splat = render(stream, &gauss, &mvp).1;
     let grad = backward(stream, &gauss, &splat, &mvp, &dw_pix2rgb(), 16, 0.);
     assert!(grad.iter().all(|v| v.is_finite()));
     let is_empty = |i: usize| splat[i * NDOF_SPLAT + 5] > splat[i * NDOF_SPLAT + 7];

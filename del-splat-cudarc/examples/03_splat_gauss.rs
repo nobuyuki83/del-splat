@@ -113,7 +113,6 @@ fn main() -> anyhow::Result<()> {
                 &pix2rgb_dev,
                 &pnt2pixxydepth_dev,
                 &pnt2pixconvinv_dev,
-                &pnt2pixaabb_dev,
                 &pnt2opacity_dev,
                 &pnt2rgb_dev,
                 tile_size as u32,

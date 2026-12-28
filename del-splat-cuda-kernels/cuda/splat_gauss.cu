@@ -6,16 +6,15 @@
 #include "tile_acceleration.h"
 
 /// Splats of a tile in the shared memory. Each thread of the block loads one splat.
-/// The size is 11 x 4 bytes for each thread.
+/// The size is 7 x 4 bytes for each thread.
 struct SplatBatch {
     float4* xyop; // pixel position, opacity, and index of the point
-    float4* aabb;
     float* convinv; // [xx.., xy.., yy..]
     uint32_t size; // number of the threads in the block
 
     __device__
     SplatBatch(float4* shmem, uint32_t num_thread) :
-        xyop(shmem), aabb(shmem + num_thread), convinv((float*)(shmem + num_thread * 2)), size(num_thread) {}
+        xyop(shmem), convinv((float*)(shmem + num_thread)), size(num_thread) {}
 
     __device__
     void store(
@@ -23,35 +22,31 @@ struct SplatBatch {
         uint32_t i_pnt,
         const float* pnt2pixxydepth,
         const float* pnt2pixconvinv,
-        const float* pnt2pixaabb,
         const float* pnt2oppacity) const
     {
         const float* p = pnt2pixxydepth + i_pnt * 3;
-        const float* b = pnt2pixaabb + i_pnt * 4;
         const float* c = pnt2pixconvinv + i_pnt * 3;
         xyop[i] = make_float4(p[0], p[1], pnt2oppacity[i_pnt], __uint_as_float(i_pnt));
-        aabb[i] = make_float4(b[0], b[1], b[2], b[3]);
         convinv[i] = c[0];
         convinv[i + size] = c[1];
         convinv[i + size * 2] = c[2];
     }
 
+    /// Squared distance from the center to `t` in the unit of the standard deviation.
+    /// `d` is the vector from the center to `t`
     __device__
-    bool is_include_point(uint32_t i, const float t[2]) const {
-        const float4 b = aabb[i];
-        const float b0[4] = {b.x, b.y, b.z, b.w};
-        return aabb2::is_inlcude_point(b0, t);
-    }
-
-    /// value of the Gaussian without the opacity. `d` is the vector from the center to `t`
-    __device__
-    float weight(uint32_t i, const float t[2], float d[2]) const {
+    float dist2(uint32_t i, const float t[2], float d[2]) const {
         const float c[3] = {convinv[i], convinv[i + size], convinv[i + size * 2]};
         d[0] = t[0] - xyop[i].x;
         d[1] = t[1] - xyop[i].y;
-        return expf(-0.5f * mat2_sym::mult_vec_from_both_sides(c, d, d));
+        return mat2_sym::mult_vec_from_both_sides(c, d, d);
     }
 };
+
+/// The splat is drawn inside the ellipse of three standard deviations, i.e., `dist2` is up to this value.
+/// The bounding box made in `project` encloses this ellipse.
+/// This should be the same as `DIST2_MAX` in "del-splat-cpu/src/splat_gauss.rs"
+constexpr float DIST2_MAX = 9.f;
 
 /// the pixel is finished if the accumulated alpha is larger than this value
 constexpr float ALPHA_SUM_MAX = 0.999f;
@@ -129,7 +124,7 @@ void project(
 /// The splats of the tile are processed in batches from front to back. For each batch,
 /// each thread loads one splat to the shared memory, and then all the threads read all of them.
 /// The number of the splats in a batch is the number of the threads in the block.
-/// The shared memory should have 11 x 4 bytes for each thread.
+/// The shared memory should have 7 x 4 bytes for each thread.
 __global__
 void rasterize_with_tile(
     uint32_t img_w,
@@ -137,7 +132,6 @@ void rasterize_with_tile(
     float* d_pix2rgb,
     const float* pnt2pixxydepth,
     const float* pnt2pixconvinv,
-    const float* pnt2pixaabb,
     const float* pnt2oppacity,
     const float* pnt2rgb,
     uint32_t tile_w,
@@ -167,14 +161,15 @@ void rasterize_with_tile(
     for(uint32_t i_start=0; i_start<num_pnt; i_start+=num_batch) {
         if( i_start + i_thread < num_pnt ){
             const uint32_t i_pnt = d_idx2pnt[idx0 + num_pnt - 1 - i_start - i_thread];
-            batch.store(i_thread, i_pnt, pnt2pixxydepth, pnt2pixconvinv, pnt2pixaabb, pnt2oppacity);
+            batch.store(i_thread, i_pnt, pnt2pixxydepth, pnt2pixconvinv, pnt2oppacity);
         }
         __syncthreads();
         const uint32_t num_load = min(num_batch, num_pnt - i_start);
         for(uint32_t i=0; i<num_load && !is_done; ++i) {
-            if( !batch.is_include_point(i, t) ){ continue; }
             float d[2];
-            const float e = batch.weight(i, t, d) * batch.xyop[i].z;
+            const float dist2 = batch.dist2(i, t, d);
+            if( !(dist2 <= DIST2_MAX) ){ continue; }
+            const float e = expf(-0.5f * dist2) * batch.xyop[i].z;
             const float e_out = alpha_occu * e;
             const float* rgb_pnt = pnt2rgb + __float_as_uint(batch.xyop[i].w) * 3;
             rgb[0] += rgb_pnt[0] * e_out;
@@ -196,7 +191,7 @@ void rasterize_with_tile(
 }
 
 /// Gradient of the loss with respect to the 2D Gaussians, given the gradient with respect to the image
-/// of `rasterize_with_tile`. The order of the depth and the pixels in the boxes are assumed to be constant.
+/// of `rasterize_with_tile`. The order of the depth and the pixels in the ellipses are assumed to be constant.
 /// The gradient is added to the output.
 ///
 /// The splats are processed from front to back to compute the transmittance, and then from back to front
@@ -204,7 +199,7 @@ void rasterize_with_tile(
 /// The gradient is summed up in each warp before the atomic operation, because many pixels share a splat.
 /// The order of the atomic operations is not fixed, thus the rounding error differs for each run.
 ///
-/// The shared memory should have 11 x 4 bytes for each thread.
+/// The shared memory should have 7 x 4 bytes for each thread.
 __global__
 void rasterize_with_tile_backward(
     uint32_t img_w,
@@ -212,7 +207,6 @@ void rasterize_with_tile_backward(
     const float* dw_pix2rgb,
     const float* pnt2pixxydepth,
     const float* pnt2pixconvinv,
-    const float* pnt2pixaabb,
     const float* pnt2oppacity,
     const float* pnt2rgb,
     uint32_t tile_w,
@@ -247,7 +241,7 @@ void rasterize_with_tile_backward(
     const auto load = [&](uint32_t i_start) {
         if( i_start + i_thread < num_pnt ){
             const uint32_t i_pnt = d_idx2pnt[idx0 + num_pnt - 1 - i_start - i_thread];
-            batch.store(i_thread, i_pnt, pnt2pixxydepth, pnt2pixconvinv, pnt2pixaabb, pnt2oppacity);
+            batch.store(i_thread, i_pnt, pnt2pixxydepth, pnt2pixconvinv, pnt2oppacity);
         }
     };
     // ----------------------------------------
@@ -264,9 +258,10 @@ void rasterize_with_tile_backward(
             __syncthreads();
             const uint32_t num_load = min(num_batch, num_pnt - i_start);
             for(uint32_t i=0; i<num_load && !is_done; ++i) {
-                if( !batch.is_include_point(i, t) ){ continue; }
                 float d[2];
-                const float e = batch.weight(i, t, d) * batch.xyop[i].z;
+                const float dist2 = batch.dist2(i, t, d);
+                if( !(dist2 <= DIST2_MAX) ){ continue; }
+                const float e = expf(-0.5f * dist2) * batch.xyop[i].z;
                 num_draw = i_start + i + 1;
                 transfer = alpha_occu;
                 alpha_sum += alpha_occu * e;
@@ -286,13 +281,14 @@ void rasterize_with_tile_backward(
     float behind[3] = {0.f, 0.f, 0.f}; // color composited from the splats behind
     while( true ) {
         for(uint32_t i=min(num_batch, num_pnt - i_start); i-->0; ) {
-            const bool is_hit = i_start + i < num_draw && batch.is_include_point(i, t);
+            float d[2];
+            const float dist2 = batch.dist2(i, t, d);
+            const bool is_hit = i_start + i < num_draw && dist2 <= DIST2_MAX;
             if( !__any_sync(mask, is_hit) ){ continue; }
             const uint32_t i_pnt = __float_as_uint(batch.xyop[i].w);
             float dw[9] = {0.f}; // position(2), inverse of covariance(3), opacity(1), color(3)
             if( is_hit ){
-                float d[2];
-                const float w = batch.weight(i, t, d);
+                const float w = expf(-0.5f * dist2);
                 const float a = w * batch.xyop[i].z;
                 // Only the last splat can be opaque, because the pixel is finished there.
                 // Thus, this is not the division by zero

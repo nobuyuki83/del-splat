@@ -232,7 +232,8 @@ fn gauss_rendering_composites_front_to_back() {
     );
     for (ih, iw) in itertools::iproduct!(0..img_shape.1, 0..img_shape.0) {
         let (dx, dy) = (iw as f64 - 10., ih as f64 - 8.);
-        let inside = dx.abs() <= 6. && dy.abs() <= 6.;
+        // inside the circle of three standard deviations, not the bounding box
+        let inside = dx * dx + dy * dy <= 36.;
         let g = if inside {
             (-(dx * dx + dy * dy) / 8.).exp()
         } else {
