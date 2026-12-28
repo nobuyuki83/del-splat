@@ -76,6 +76,8 @@ fn main() {
     del_geo_cpp_headers::HEADERS.write_files(&geo_out_dir);
 
     // cuda/ 以下の .cu をすべて fatbin 化
+    // rebuild also when a header is changed or a file is added
+    println!("cargo:rerun-if-changed=cuda");
     let mut items = vec![];
     for e in WalkDir::new("cuda") {
         let e = e.unwrap();

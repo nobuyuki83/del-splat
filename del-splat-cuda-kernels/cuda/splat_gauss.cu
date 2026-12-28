@@ -7,6 +7,9 @@
 
 extern "C" {
 
+/// The bounding box is empty (min > max) if the center is not between the near and far planes,
+/// or if the box is NaN because the Gaussian is degenerated.
+/// This should be consistent with `project` in "del-splat-cpu/src/splat_gauss.rs"
 __global__
 void project(
   uint32_t num_pnt,
@@ -40,7 +43,11 @@ void project(
     const cuda::std::array<float,3> pixconvinv = mat2_sym::safe_inverse_preserve_positive_definiteness(pixconv.data(), 1.0e-5f);
     const cuda::std::array<float,4> _aabb0 = mat2_sym::aabb2(pixconvinv.data());
     const cuda::std::array<float,4> _aabb1 = aabb2::scale(_aabb0.data(), 3.f);
-    const cuda::std::array<float,4> pixaabb = aabb2::translate(_aabb1.data(), pixxy.data());
+    cuda::std::array<float,4> pixaabb = aabb2::translate(_aabb1.data(), pixxy.data());
+    // the point behind the camera is also out of this range
+    const bool is_visible = pos_ndc[2] > -1.f && pos_ndc[2] < 1.f
+        && pixaabb[0] <= pixaabb[2] && pixaabb[1] <= pixaabb[3];
+    if( !is_visible ){ pixaabb = {1.f, 1.f, -1.f, -1.f}; }
     //
     pnt2pixxydepth[i_pnt*3+0] = pixxy[0];
     pnt2pixxydepth[i_pnt*3+1] = pixxy[1];

@@ -21,6 +21,11 @@ struct Scene {
 
 /// random points, some of which are outside of the image
 fn scene() -> Scene {
+    scene_from([0.1, -0.05, 2.0])
+}
+
+/// The points are in the box of [-0.8, 0.8]
+fn scene_from(cam_pos: [f32; 3]) -> Scene {
     let proj = del_geo_core::mat4_col_major::camera_perspective_blender(
         IMG_SHAPE.0 as f32 / IMG_SHAPE.1 as f32,
         50f32,
@@ -28,12 +33,8 @@ fn scene() -> Scene {
         5.0,
         true,
     );
-    let modelview = del_geo_core::mat4_col_major::camera_external_blender(
-        &[0.1f32, -0.05, 2.0],
-        10f32,
-        20f32,
-        5f32,
-    );
+    let modelview =
+        del_geo_core::mat4_col_major::camera_external_blender(&cam_pos, 10f32, 20f32, 5f32);
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(0);
     let mut random = |n: usize, lo: f32, hi: f32| -> Vec<f32> {
         (0..n).map(|_| rng.random_range(lo..hi)).collect()
@@ -74,7 +75,21 @@ fn render_ref(xyndcz: &[f32], shade: impl Fn([f32; 2], &[usize]) -> [f32; 3]) ->
 
 #[test]
 fn gauss() {
-    let s = scene();
+    check_gauss(&scene());
+}
+
+/// many points are behind the camera. These should not be drawn
+#[test]
+fn gauss_camera_inside_points() {
+    let s = scene_from([0.1, -0.05, 0.1]);
+    let aabb = check_gauss(&s);
+    let is_empty = |b: &[f32]| b == del_splat_cpu::splat_gauss::EMPTY_AABB;
+    let num_empty = aabb.chunks(4).filter(|b| is_empty(b)).count();
+    assert!(num_empty > NUM_PNT / 4 && num_empty < NUM_PNT * 3 / 4);
+}
+
+/// compare the projection, the tile list and the image with the CPU. Returns the bounding boxes
+fn check_gauss(s: &Scene) -> Vec<f32> {
     del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
     let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
     let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
@@ -176,6 +191,7 @@ fn gauss() {
         // the GPU code stops when the accumulated alpha is over 0.999
         assert_close(&pix2rgb, &expected, 0., 2.0e-3, "pix2rgb");
     }
+    aabb
 }
 
 #[test]
@@ -203,6 +219,37 @@ fn sh_color() {
         .unwrap();
         let mut rgb = vec![0f32; NUM_PNT * 3];
         del_splat_cpu::pnt2sh::to_rgb(&s.xyz, &s.rgb, &sh, degree as usize, &cam_pos, &mut rgb);
+        assert_close(&rgb_dev.copy_to_host().unwrap(), &rgb, 0., 1.0e-5, "rgb");
+        // only the points on the image. The first is on the image, and the others are
+        // on the right, below, on the left, above, and behind the camera
+        let (w, h) = (IMG_SHAPE.0 as f32, IMG_SHAPE.1 as f32);
+        let boxes = [
+            [-1., -1., 1., 1.],
+            [w + 1., 1., w + 2., 2.],
+            [1., h + 1., 2., h + 2.],
+            [-2., 1., -1., 2.],
+            [1., -2., 2., -1.],
+            del_splat_cpu::splat_gauss::EMPTY_AABB,
+        ];
+        let aabb: Vec<f32> = (0..NUM_PNT).flat_map(|i| boxes[i % 6]).collect();
+        let rgb_dev = dev(&vec![-1f32; NUM_PNT * 3]);
+        del_splat_cudarc::pnt2sh::to_rgb_visible(
+            stream,
+            &dev(&s.xyz),
+            &dev(&s.rgb),
+            &dev(&sh),
+            degree,
+            &cam_pos,
+            &dev(&aabb),
+            IMG_SHAPE_U32,
+            &rgb_dev,
+        )
+        .unwrap();
+        for (i, v) in rgb.chunks_mut(3).enumerate() {
+            if i % 6 != 0 {
+                v.fill(-1.);
+            }
+        }
         assert_close(&rgb_dev.copy_to_host().unwrap(), &rgb, 0., 1.0e-5, "rgb");
     }
 }
@@ -396,4 +443,40 @@ fn tile_list_empty() {
     )
     .unwrap();
     assert!(pix2rgb_dev.copy_to_host().unwrap().iter().all(|&v| v == 0.));
+}
+
+/// The box of a splat near the camera can be much larger than the image. This should not take time
+#[test]
+fn tile_list_huge_splat() {
+    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
+    let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
+        stream,
+        IMG_SHAPE_U32,
+        TILE_SIZE as u32,
+        &dev(&[0., 0., 0.5, 0., 0., 0.1, 0., 0., 0.]),
+        // the last one is NaN, and should be ignored
+        &dev(&[
+            -1e9,
+            -1e9,
+            1e9,
+            1e9,
+            -1e30,
+            -1e30,
+            1e30,
+            1e30,
+            f32::NAN,
+            f32::NAN,
+            f32::NAN,
+            f32::NAN,
+        ]),
+        &mut Workspace::new(),
+    )
+    .unwrap();
+    let num_tile = IMG_SHAPE.0.div_ceil(TILE_SIZE) * IMG_SHAPE.1.div_ceil(TILE_SIZE);
+    let tile2idx: Vec<u32> = (0..=num_tile as u32).map(|i| i * 2).collect();
+    assert_eq!(tile2idx_dev.copy_to_host().unwrap(), tile2idx);
+    // back to front
+    assert_eq!(idx2pnt_dev.copy_to_host().unwrap(), [1, 0].repeat(num_tile));
 }

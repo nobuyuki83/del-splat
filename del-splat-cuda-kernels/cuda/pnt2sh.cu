@@ -10,10 +10,18 @@ void to_rgb(
   float cam_x,
   float cam_y,
   float cam_z,
+  const float* pnt2pixaabb, // compute only the points whose box overlaps with the image. This can be null
+  float img_w,
+  float img_h,
   float* pnt2rgb)
 {
     const uint32_t i_pnt = blockDim.x * blockIdx.x + threadIdx.x;
     if( i_pnt >= num_pnt ){ return; }
+    if( pnt2pixaabb ){
+        const float* b = pnt2pixaabb + i_pnt * 4;
+        const bool is_visible = b[0] <= b[2] && b[2] >= 0.f && b[3] >= 0.f && b[0] <= img_w && b[1] <= img_h;
+        if( !is_visible ){ return; }
+    }
     // direction from the camera to the point
     float x = pnt2xyz[i_pnt*3+0] - cam_x;
     float y = pnt2xyz[i_pnt*3+1] - cam_y;
