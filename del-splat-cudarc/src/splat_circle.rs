@@ -111,6 +111,8 @@ pub fn rasterize_with_tile(
     .unwrap();
     {
         let mut builder = del_cudarc_sys::Builder::new(stream);
+        // the builder keeps the pointers to the elements of this vector
+        builder.vec_u32.reserve(5);
         builder.arg_u32(img_shape.0);
         builder.arg_u32(img_shape.1);
         builder.arg_dptr(pix2rgb_dev.dptr);
