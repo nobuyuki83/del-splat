@@ -1,5 +1,6 @@
 //! Train 3D Gaussians to reproduce the images of a triangle mesh (Spot the cow by Keenan Crane).
-//! This is shared by `tests/train_spot.rs` and `examples/cpu_train_spot.rs`
+//! This is shared by `tests/train_spot.rs` and `examples/cpu_train_spot.rs`,
+//! and also by `del-splat-cudarc/tests/spot_cuda/mod.rs`
 
 use del_splat_cpu::splat_gaussian2 as gs;
 use del_splat_cpu::splat_gaussian2::NDOF_GAUSS;
@@ -241,6 +242,14 @@ impl Trainer {
                 .collect();
             handles.into_iter().map(|h| h.join().unwrap()).collect()
         });
+        let grad: Vec<f32> = (0..self.point2gauss.len())
+            .map(|i| grads.iter().map(|g| g[i]).sum::<f32>() / views.len() as f32)
+            .collect();
+        self.update(&grad, lr_scale);
+    }
+
+    /// * `grad` - gradient averaged over the views
+    pub fn update(&mut self, grad: &[f32], lr_scale: f32) {
         self.iter += 1;
         let bias_m = 1. - 0.9f32.powi(self.iter);
         let bias_v = 1. - 0.999f32.powi(self.iter);
@@ -257,7 +266,7 @@ impl Trainer {
                     _ => (self.lr.rotation, 1.),
                 };
                 let i = i_point * NDOF_GAUSS + i_dof;
-                let g = chain * grads.iter().map(|g| g[i]).sum::<f32>() / views.len() as f32;
+                let g = chain * grad[i];
                 self.m[i] = 0.9 * self.m[i] + 0.1 * g;
                 self.v[i] = 0.999 * self.v[i] + 0.001 * g * g;
                 let (m, v) = (self.m[i] / bias_m, self.v[i] / bias_v);

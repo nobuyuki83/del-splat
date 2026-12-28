@@ -270,11 +270,11 @@ impl<'a> Gauss<'a> {
 
 /// thresholds to skip the computation that hardly changes the image
 #[derive(Clone, Copy)]
-struct Cutoff {
+pub struct Cutoff {
     /// ignore the Gaussian if its alpha at the pixel is smaller than this value
-    alpha: f32,
+    pub alpha: f32,
     /// ignore the Gaussians behind if the transmittance is smaller than this value
-    transfer: f32,
+    pub transfer: f32,
 }
 
 const CUTOFF: Cutoff = Cutoff {
@@ -391,8 +391,9 @@ pub fn diff_point2gauss(
     )
 }
 
+/// [`diff_point2gauss`] with the specified thresholds
 #[allow(clippy::too_many_arguments)]
-fn diff_point2gauss_with_cutoff(
+pub fn diff_point2gauss_with_cutoff(
     point2gauss: &[f32],
     point2splat: &[f32],
     tile2idx: &[usize],
