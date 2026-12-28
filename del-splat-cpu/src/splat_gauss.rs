@@ -14,10 +14,15 @@ fn world2pix(
     del_geo_core::mat2x3_col_major::mult_mat3_col_major(&ndc2pix, &mvp_grad)
 }
 
+/// box (min_x, min_y, max_x, max_y) that does not include any pixel and does not overlap with any tile
+pub const EMPTY_AABB: [f32; 4] = [1f32, 1f32, -1f32, -1f32];
+
 /// project 3D Gaussians to 2D Gaussians on the image
 /// * `pnt2scale` - standard deviation along the principal axes
 /// * `pnt2pixcovinv` - inverse of the 2D covariance matrix
-/// * `pnt2pixaabb` - bounding box of three standard deviations
+/// * `pnt2pixaabb` - bounding box of three standard deviations.
+///   It is empty ([`EMPTY_AABB`]) if the center is not between the near and far planes (-1 < ndc_z < 1),
+///   or if the box is NaN because the Gaussian is degenerated
 #[allow(clippy::too_many_arguments)]
 pub fn project(
     pnt2xyz: &[f32],
@@ -53,6 +58,9 @@ pub fn project(
         let aabb = del_geo_core::mat2_sym::aabb2(&pixcovinv);
         let aabb = del_geo_core::aabb2::scale(&aabb, 3.0);
         let aabb = del_geo_core::aabb2::translate(&aabb, &pos_pix);
+        let is_visible =
+            ndc0[2] > -1f32 && ndc0[2] < 1f32 && aabb[0] <= aabb[2] && aabb[1] <= aabb[3];
+        let aabb = if is_visible { aabb } else { EMPTY_AABB };
         pnt2pixxyndcz[i_pnt * 3] = pos_pix[0];
         pnt2pixxyndcz[i_pnt * 3 + 1] = pos_pix[1];
         pnt2pixxyndcz[i_pnt * 3 + 2] = ndc0[2];

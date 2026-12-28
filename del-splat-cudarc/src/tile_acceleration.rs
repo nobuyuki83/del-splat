@@ -29,8 +29,10 @@ pub struct Workspace {
     sort: sort_by_key_cub::Workspace,
     tile2cnt: Buffer<u32>,
     pnt2cnt: Buffer<u32>,
-    pnt2key: Buffer<u32>,
-    pnt2pnt: Buffer<u32>,
+    pnt2flag: Buffer<u32>,
+    pnt2vis: Buffer<u32>,
+    vis2pnt: Buffer<u32>,
+    vis2key: Buffer<u32>,
     ord2key: Buffer<u32>,
     ord2pnt: Buffer<u32>,
     ord2cnt: Buffer<u32>,
@@ -46,7 +48,7 @@ impl Workspace {
     }
 }
 
-/// The points are first sorted by the depth. The pairs of the tile and the point are written in this order,
+/// The points outside the image are removed, and the rest are sorted by the depth. The pairs of the tile and the point are written in this order,
 /// and then sorted by the tile. The order of the depth is kept in each tile because the sort is stable.
 /// This is faster than sorting the pairs by the tile and the depth,
 /// because there are much more pairs than the points, and the index of the tile has only a few bits.
@@ -69,6 +71,7 @@ pub(crate) fn tile2idx_idx2pnt(
     let num_tile = (tile_shape.0 * tile_shape.1) as usize;
     let launch = |kernel: (&'static str, &'static str),
                   name: &'static str,
+                  num_thread: usize,
                   arrays: &[u64],
                   params: &[u32]|
      -> anyhow::Result<()> {
@@ -78,11 +81,11 @@ pub(crate) fn tile2idx_idx2pnt(
         let mut builder = del_cudarc_sys::Builder::new(stream);
         // the builder keeps the pointers to the elements of this vector
         builder.vec_u32.reserve(params.len() + 1);
-        builder.arg_u32(num_pnt as u32);
+        builder.arg_u32(num_thread as u32);
         arrays.iter().for_each(|&a| builder.arg_dptr(a));
         params.iter().for_each(|&a| builder.arg_u32(a));
         let cfg = del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
-            num_pnt as u32,
+            num_thread as u32,
             fnc,
             0,
             0,
@@ -99,54 +102,76 @@ pub(crate) fn tile2idx_idx2pnt(
     launch(
         kernel,
         "count_splat_in_tile",
+        num_pnt,
         &[&shape[..], &[tile2cnt.dptr, pnt2cnt.dptr]].concat(),
         &tile_params,
     )?;
     let tile2idx = CuVec::<u32>::with_capacity(num_tile + 1).map_err(msg)?;
     exclusive_scan(stream, &tile2cnt, &tile2idx);
-    // sort the points from back to front
-    let pnt2key = ws.pnt2key.view(num_pnt)?;
+    // list the points on the image
+    let kernel_tile = ("del_splat::tile_acceleration", "tile_acceleration");
+    let pnt2flag = ws.pnt2flag.view(num_pnt + 1)?;
+    pnt2flag.set_zeros(stream).map_err(msg)?; // the last element should be zero
     launch(
-        ("del_splat::tile_acceleration", "tile_acceleration"),
-        "pnt2depthkey",
-        &[pnt2pixxydepth.dptr, pnt2key.dptr],
+        kernel_tile,
+        "pnt2flag_visible",
+        num_pnt,
+        &[pnt2cnt.dptr, pnt2flag.dptr],
         &[],
     )?;
-    let pnt2pnt = ws.pnt2pnt.view(num_pnt)?;
-    del_cudarc_sys::array1d::set_consecutive_sequence(stream, &pnt2pnt);
-    let ord2pnt = ws.ord2pnt.view(num_pnt)?;
+    let pnt2vis = ws.pnt2vis.view(num_pnt + 1)?;
+    exclusive_scan(stream, &pnt2flag, &pnt2vis);
+    let num_vis = pnt2vis.last().map_err(msg)? as usize;
+    if num_vis == 0 {
+        // A device array of the size zero cannot be allocated
+        return Ok((tile2idx, CuVec::new(0, 0, false)));
+    }
+    let vis2pnt = ws.vis2pnt.view(num_vis)?;
+    let vis2key = ws.vis2key.view(num_vis)?;
+    launch(
+        kernel_tile,
+        "list_visible",
+        num_pnt,
+        &[
+            pnt2pixxydepth.dptr,
+            pnt2cnt.dptr,
+            pnt2vis.dptr,
+            vis2pnt.dptr,
+            vis2key.dptr,
+        ],
+        &[],
+    )?;
+    // sort the points from back to front
+    let ord2pnt = ws.ord2pnt.view(num_vis)?;
     sort_by_key_cub::sort_by_key_u32_u32(
         stream,
-        &pnt2key,
-        &ws.ord2key.view(num_pnt)?,
-        &pnt2pnt,
+        &vis2key,
+        &ws.ord2key.view(num_vis)?,
+        &vis2pnt,
         &ord2pnt,
         0..32,
         &mut ws.sort,
     )
     .map_err(msg)?;
     // where to write the pairs for each of the sorted points
-    let ord2cnt = ws.ord2cnt.view(num_pnt + 1)?;
+    let ord2cnt = ws.ord2cnt.view(num_vis + 1)?;
     ord2cnt.set_zeros(stream).map_err(msg)?; // the last element should be zero
     del_cudarc_sys::array1d::permute(
         stream,
-        &CuVec::from_dptr(ord2cnt.dptr, num_pnt),
+        &CuVec::from_dptr(ord2cnt.dptr, num_vis),
         &ord2pnt,
         &pnt2cnt,
     );
-    let ord2idx = ws.ord2idx.view(num_pnt + 1)?;
+    let ord2idx = ws.ord2idx.view(num_vis + 1)?;
     exclusive_scan(stream, &ord2cnt, &ord2idx);
     let num_idx = ord2idx.last().map_err(msg)? as usize;
     debug_assert_eq!(num_idx, tile2idx.last().unwrap() as usize);
-    if num_idx == 0 {
-        // no splat is on the image. A device array of the size zero cannot be allocated
-        return Ok((tile2idx, CuVec::new(0, 0, false)));
-    }
     let idx2tile = ws.idx2tile.view(num_idx)?;
     let idx2pnt = ws.idx2pnt.view(num_idx)?;
     launch(
         kernel,
         "fill_index_info",
+        num_vis,
         &[
             &shape[..],
             &[ord2pnt.dptr, ord2idx.dptr, idx2tile.dptr, idx2pnt.dptr],
