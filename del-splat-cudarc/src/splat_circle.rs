@@ -1,104 +1,28 @@
 use del_cudarc_sys::{cu, cu::CUstream, CuVec};
 
+/// list of the points for each tile, sorted from back to front
+///
+/// * `workspace` - temporary memory. Use the same one for all the frames to avoid the allocation
+///
+/// # Returns
+/// (tile2idx, idx2pnt)
 pub fn tile2idx_idx2pnt(
     stream: CUstream,
     tile_shape: (u32, u32),
+    tile_size: u32,
     pnt2pixxydepth: &CuVec<f32>,
     pnt2pixrad: &CuVec<f32>,
+    workspace: &mut crate::tile_acceleration::Workspace,
 ) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
-    let num_pnt = pnt2pixxydepth.n / 3;
-    let num_tile = tile_shape.0 * tile_shape.1;
-    let (tile2idx_dev, pnt2ind_dev) = {
-        let tile2idx = CuVec::<u32>::alloc_zeros(num_tile as usize + 1, stream).unwrap();
-        let pnt2idx = CuVec::<u32>::alloc_zeros(num_pnt + 1, stream).unwrap();
-        let fnc = del_cudarc_sys::cache_func::get_function_cached(
-            "del_splat::splat_circle",
-            del_splat_cuda_kernels::get("splat_circle").unwrap(),
-            "count_splat_in_tile",
-        )
-        .unwrap();
-        {
-            let mut builder = del_cudarc_sys::Builder::new(stream);
-            builder.arg_u32(num_pnt as u32);
-            builder.arg_dptr(pnt2pixxydepth.dptr);
-            builder.arg_dptr(pnt2pixrad.dptr);
-            builder.arg_dptr(tile2idx.dptr);
-            builder.arg_dptr(pnt2idx.dptr);
-            builder.arg_u32(tile_shape.0);
-            builder.arg_u32(tile_shape.1);
-            builder.arg_u32(16u32);
-            builder
-                .launch_kernel(
-                    fnc,
-                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
-                        num_pnt as u32,
-                        fnc,
-                        0,
-                        0,
-                    )
-                    .unwrap(),
-                )
-                .unwrap();
-        }
-        (tile2idx, pnt2idx)
-    };
-    let tile2idx_dev = {
-        let tmp = CuVec::<u32>::alloc_zeros(tile2idx_dev.n, stream).unwrap();
-        del_cudarc_sys::cumsum::exclusive_scan(stream, &tile2idx_dev, &tmp);
-        tmp
-    };
-    let pnt2idx_dev = {
-        let tmp = CuVec::<u32>::alloc_zeros(pnt2ind_dev.n, stream).unwrap();
-        del_cudarc_sys::cumsum::exclusive_scan(stream, &pnt2ind_dev, &tmp);
-        tmp
-    };
-    let num_ind = pnt2idx_dev.last().unwrap();
-    debug_assert_eq!(
-        num_ind,
-        tile2idx_dev
-            .copy_to_host()
-            .unwrap()
-            .last()
-            .unwrap()
-            .to_owned()
-    );
-    let idx2pnt_dev = {
-        let idx2tiledepth = CuVec::<u64>::alloc_zeros(num_ind as usize, stream).unwrap();
-        let idx2pnt = CuVec::<u32>::alloc_zeros(num_ind as usize, stream).unwrap();
-        let fnc = del_cudarc_sys::cache_func::get_function_cached(
-            "del_splat::splat_circle",
-            del_splat_cuda_kernels::get("splat_circle").unwrap(),
-            "fill_index_info",
-        )
-        .unwrap();
-        {
-            let mut builder = del_cudarc_sys::Builder::new(stream);
-            builder.arg_u32(num_pnt as u32);
-            builder.arg_dptr(pnt2pixxydepth.dptr);
-            builder.arg_dptr(pnt2pixrad.dptr);
-            builder.arg_dptr(pnt2idx_dev.dptr);
-            builder.arg_dptr(idx2tiledepth.dptr);
-            builder.arg_dptr(idx2pnt.dptr);
-            builder.arg_u32(tile_shape.0);
-            builder.arg_u32(tile_shape.1);
-            builder.arg_u32(16u32);
-            builder
-                .launch_kernel(
-                    fnc,
-                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
-                        num_pnt as u32,
-                        fnc,
-                        0,
-                        0,
-                    )
-                    .unwrap(),
-                )
-                .unwrap();
-        }
-        del_cudarc_sys::sort_by_key_u64::radix_sort_by_key_u64(stream, &idx2tiledepth, &idx2pnt)?;
-        idx2pnt
-    };
-    Ok((tile2idx_dev, idx2pnt_dev))
+    crate::tile_acceleration::tile2idx_idx2pnt(
+        stream,
+        ("del_splat::splat_circle", "splat_circle"),
+        &[pnt2pixxydepth, pnt2pixrad],
+        pnt2pixxydepth,
+        tile_shape,
+        tile_size,
+        workspace,
+    )
 }
 
 /// project spheres to circles on the image

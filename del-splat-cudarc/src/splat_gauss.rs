@@ -52,6 +52,8 @@ pub fn project(
 }
 
 /// rasterize 2D Gaussians. `pix2rgb_dev` should be initialized, because the color is added to it
+///
+/// * `tile_size` - up to 32
 #[allow(clippy::too_many_arguments)]
 pub fn rasterize_with_tile(
     stream: CUstream,
@@ -66,26 +68,22 @@ pub fn rasterize_with_tile(
     tile2idx_dev: &CuVec<u32>,
     idx2pnt_dev: &CuVec<u32>,
 ) -> anyhow::Result<()> {
+    // one block draws one tile, and CUDA allows up to 1024 threads in a block
+    anyhow::ensure!(
+        (1..=32).contains(&tile_size),
+        "tile_size should be from 1 to 32, but it is {tile_size}"
+    );
     let tile_shape = (
-        img_shape.0 / tile_size
-            + if img_shape.0.is_multiple_of(tile_size) {
-                0
-            } else {
-                1
-            },
-        img_shape.1 / tile_size
-            + if img_shape.1.is_multiple_of(tile_size) {
-                0
-            } else {
-                1
-            },
+        img_shape.0.div_ceil(tile_size),
+        img_shape.1.div_ceil(tile_size),
     );
     assert_eq!(tile2idx_dev.n, (tile_shape.0 * tile_shape.1 + 1) as usize);
     // gpu splat
     let cfg = del_cudarc_sys::LaunchConfig {
         grid_dim: (tile_shape.0, tile_shape.1, 1),
         block_dim: (tile_size, tile_size, 1),
-        shared_mem_bytes: 0,
+        // position, opacity, index (4), aabb (4), and inverse of covariance (3) for each thread
+        shared_mem_bytes: tile_size * tile_size * 11 * 4,
     };
     let func = del_cudarc_sys::cache_func::get_function_cached(
         "del_splat::splat_gauss",
@@ -113,123 +111,30 @@ pub fn rasterize_with_tile(
     Ok(())
 }
 
+/// list of the points for each tile, sorted from back to front
+///
+/// * `workspace` - temporary memory. Use the same one for all the frames to avoid the allocation
+///
+/// # Returns
+/// (tile2idx, idx2pnt)
 pub fn tile2idx_idx2pnt(
     stream: CUstream,
     img_shape: (u32, u32),
     tile_size: u32,
     pnt2pixxydepth: &CuVec<f32>,
     pnt2pixaabb: &CuVec<f32>,
+    workspace: &mut crate::tile_acceleration::Workspace,
 ) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
-    let tile_shape = (
-        img_shape.0 / tile_size
-            + if img_shape.0.is_multiple_of(tile_size) {
-                0
-            } else {
-                1
-            },
-        img_shape.1 / tile_size
-            + if img_shape.1.is_multiple_of(tile_size) {
-                0
-            } else {
-                1
-            },
-    );
-    let num_pnt = pnt2pixxydepth.n / 3;
-    let num_tile = (tile_shape.0 * tile_shape.1) as usize;
-    // count number of splat in the tile
-    let (tile2idx_dev, pnt2ind_dev) = {
-        let tile2idx_dev = CuVec::<u32>::alloc_zeros(num_tile + 1, stream).unwrap();
-        let pnt2idx_dev = CuVec::<u32>::alloc_zeros(num_pnt + 1, stream).unwrap();
-        let fnc = del_cudarc_sys::cache_func::get_function_cached(
-            "del_splat::splat_gauss",
-            del_splat_cuda_kernels::get("splat_gauss").unwrap(),
-            "count_splat_in_tile",
-        )
-        .unwrap();
-        {
-            let mut builder = del_cudarc_sys::Builder::new(stream);
-            builder.arg_u32(num_pnt as u32);
-            builder.arg_dptr(pnt2pixaabb.dptr);
-            builder.arg_dptr(tile2idx_dev.dptr);
-            builder.arg_dptr(pnt2idx_dev.dptr);
-            builder.arg_u32(tile_shape.0);
-            builder.arg_u32(tile_shape.1);
-            builder.arg_u32(16u32);
-            builder
-                .launch_kernel(
-                    fnc,
-                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
-                        num_pnt as u32,
-                        fnc,
-                        0,
-                        0,
-                    )
-                    .unwrap(),
-                )
-                .unwrap();
-        }
-        (tile2idx_dev, pnt2idx_dev)
-    };
-    let tile2idx_dev = {
-        let tmp = CuVec::<u32>::alloc_zeros(tile2idx_dev.n, stream).unwrap();
-        del_cudarc_sys::cumsum::exclusive_scan(stream, &tile2idx_dev, &tmp);
-        tmp
-    };
-    let pnt2idx_dev = {
-        let tmp = CuVec::<u32>::alloc_zeros(pnt2ind_dev.n, stream).unwrap();
-        del_cudarc_sys::cumsum::exclusive_scan(stream, &pnt2ind_dev, &tmp);
-        tmp
-    };
-    let num_ind = pnt2idx_dev.last().unwrap();
-    debug_assert_eq!(
-        num_ind,
-        tile2idx_dev
-            .copy_to_host()
-            .unwrap()
-            .last()
-            .unwrap()
-            .to_owned()
-    );
-    let idx2pnt_dev = {
-        let idx2tiledepth_dev = CuVec::<u64>::alloc_zeros(num_ind as usize, stream).unwrap();
-        let idx2pnt_dev = CuVec::<u32>::alloc_zeros(num_ind as usize, stream).unwrap();
-        let func = del_cudarc_sys::cache_func::get_function_cached(
-            "del_splat::splat_gauss",
-            del_splat_cuda_kernels::get("splat_gauss").unwrap(),
-            "fill_index_info",
-        )
-        .unwrap();
-        {
-            let mut builder = del_cudarc_sys::Builder::new(stream);
-            builder.arg_u32(num_pnt as u32);
-            builder.arg_dptr(pnt2pixxydepth.dptr);
-            builder.arg_dptr(pnt2pixaabb.dptr);
-            builder.arg_dptr(pnt2idx_dev.dptr);
-            builder.arg_dptr(idx2tiledepth_dev.dptr);
-            builder.arg_dptr(idx2pnt_dev.dptr);
-            builder.arg_u32(tile_shape.0);
-            builder.arg_u32(tile_shape.1);
-            builder.arg_u32(16u32);
-            builder
-                .launch_kernel(
-                    func,
-                    del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
-                        num_pnt as u32,
-                        func,
-                        0,
-                        0,
-                    )
-                    .unwrap(),
-                )
-                .unwrap();
-        }
-        del_cudarc_sys::sort_by_key_u64::radix_sort_by_key_u64_u32(
-            stream,
-            &idx2tiledepth_dev,
-            &idx2pnt_dev,
-        )
-        .unwrap();
-        idx2pnt_dev
-    };
-    Ok((tile2idx_dev, idx2pnt_dev))
+    crate::tile_acceleration::tile2idx_idx2pnt(
+        stream,
+        ("del_splat::splat_gauss", "splat_gauss"),
+        &[pnt2pixaabb],
+        pnt2pixxydepth,
+        (
+            img_shape.0.div_ceil(tile_size),
+            img_shape.1.div_ceil(tile_size),
+        ),
+        tile_size,
+        workspace,
+    )
 }

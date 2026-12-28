@@ -7,18 +7,21 @@ uint32_t float_to_uint32(float value) {
     return result;
 }
 
+/// The key to sort the points from back (ndc_z small) to front (ndc_z large) as an unsigned integer
 __device__
-uint64_t concatenate32To64(uint32_t a, uint32_t b) {
-    return ((uint64_t)b) | (((uint64_t)a) << 32);
+uint32_t depth_key(float ndc_z) {
+    float zp1 = ndc_z + 1.f;
+    if( !(zp1 > 0.f) ){ zp1 = 0.f; }  // radix sort of float cannot handle negative value
+    return float_to_uint32(zp1);
 }
 
+/// write the pairs of the tile and the point from `idx0`
 __device__
 void fill_index_info(
-  int i_pnt,
+  uint32_t i_pnt,
   const cuda::std::array<float,4>& aabb,
-  float ndc_z,
-  const uint32_t* pnt2idx,
-  uint64_t* idx2tiledepth,
+  uint32_t idx0,
+  uint32_t* idx2tile,
   uint32_t* idx2pnt,
   uint32_t tile_w,
   uint32_t tile_h,
@@ -29,8 +32,7 @@ void fill_index_info(
     int iy0 = int(floor(aabb[1] / tile_size_f));
     int ix1 = int(floor(aabb[2] / tile_size_f))+1;
     int iy1 = int(floor(aabb[3] / tile_size_f))+1;
-    uint32_t cnt = 0;
-    // printf("%d %d %d %d\n", ix0, iy0, ix1, iy1);
+    uint32_t idx = idx0;
     for(int ix = ix0; ix < ix1; ++ix ) {
         if( ix < 0 || ix >= tile_w ){
             continue;
@@ -39,14 +41,9 @@ void fill_index_info(
             if( iy < 0 || iy >= tile_h ){
                 continue;
             }
-            uint32_t i_tile = iy * tile_w + ix;
-            float zp1 = ndc_z + 1.f;
-            if( zp1 <= 0.f ){ zp1 = 0.f; }  // radix sort of float cannot handle negative value
-            uint32_t zi = float_to_uint32(zp1);
-            uint64_t tiledepth= concatenate32To64(i_tile, zi);
-            idx2tiledepth[pnt2idx[i_pnt] + cnt] = tiledepth;
-            idx2pnt[pnt2idx[i_pnt] + cnt] = i_pnt;
-            ++cnt;
+            idx2tile[idx] = iy * tile_w + ix;
+            idx2pnt[idx] = i_pnt;
+            ++idx;
         }
     }
 }

@@ -2,6 +2,7 @@
 #![cfg(feature = "cuda")]
 
 use del_cudarc_sys::CuVec;
+use del_splat_cudarc::tile_acceleration::Workspace;
 use rand::{Rng, SeedableRng};
 
 const IMG_SHAPE: (usize, usize) = (201, 121); // not multiple of the tile size
@@ -114,36 +115,6 @@ fn gauss() {
         assert_close(&covinv, &covinv_cpu, 1.0e-2, 1.0e-3, "covinv");
         assert_close(&aabb, &aabb_cpu, 1.0e-3, 1.0e-2, "aabb");
     }
-    // tile
-    let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
-        stream,
-        IMG_SHAPE_U32,
-        TILE_SIZE as u32,
-        &xyndcz_dev,
-        &aabb_dev,
-    )
-    .unwrap();
-    let (tile2idx, idx2pnt) = del_splat_cpu::tile_acceleration::tile2pnt_gauss::<u32>(
-        &xyndcz, &aabb, IMG_SHAPE, TILE_SIZE,
-    );
-    assert_eq!(tile2idx_dev.copy_to_host().unwrap(), tile2idx);
-    assert_eq!(idx2pnt_dev.copy_to_host().unwrap(), idx2pnt);
-    // rasterization
-    let pix2rgb_dev = CuVec::<f32>::alloc_zeros(IMG_SHAPE.0 * IMG_SHAPE.1 * 3, stream).unwrap();
-    del_splat_cudarc::splat_gauss::rasterize_with_tile(
-        stream,
-        IMG_SHAPE_U32,
-        &pix2rgb_dev,
-        &xyndcz_dev,
-        &covinv_dev,
-        &aabb_dev,
-        &dev(&s.opacity),
-        &dev(&s.rgb),
-        TILE_SIZE as u32,
-        &tile2idx_dev,
-        &idx2pnt_dev,
-    )
-    .unwrap();
     let expected = render_ref(&xyndcz, |t, order| {
         let mut out = [0f32; 3];
         for &i in order {
@@ -161,14 +132,50 @@ fn gauss() {
         out
     });
     assert!(expected.iter().any(|&v| v > 0.1));
-    // the GPU code stops when the accumulated alpha is over 0.999
-    assert_close(
-        &pix2rgb_dev.copy_to_host().unwrap(),
-        &expected,
-        0.,
-        2.0e-3,
-        "pix2rgb",
-    );
+    // the size of the batch of the splats depends on the tile size
+    for tile_size in [8usize, TILE_SIZE, 32] {
+        // tile
+        let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
+            stream,
+            IMG_SHAPE_U32,
+            tile_size as u32,
+            &xyndcz_dev,
+            &aabb_dev,
+            &mut Workspace::new(),
+        )
+        .unwrap();
+        let (tile2idx, idx2pnt) = del_splat_cpu::tile_acceleration::tile2pnt_gauss::<u32>(
+            &xyndcz, &aabb, IMG_SHAPE, tile_size,
+        );
+        assert_eq!(tile2idx_dev.copy_to_host().unwrap(), tile2idx);
+        assert_eq!(idx2pnt_dev.copy_to_host().unwrap(), idx2pnt);
+        // rasterization
+        let pix2rgb_dev =
+            CuVec::<f32>::from_slice(&vec![0.25f32; IMG_SHAPE.0 * IMG_SHAPE.1 * 3]).unwrap();
+        del_splat_cudarc::splat_gauss::rasterize_with_tile(
+            stream,
+            IMG_SHAPE_U32,
+            &pix2rgb_dev,
+            &xyndcz_dev,
+            &covinv_dev,
+            &aabb_dev,
+            &dev(&s.opacity),
+            &dev(&s.rgb),
+            tile_size as u32,
+            &tile2idx_dev,
+            &idx2pnt_dev,
+        )
+        .unwrap();
+        // the color is added to the initial value
+        let pix2rgb: Vec<f32> = pix2rgb_dev
+            .copy_to_host()
+            .unwrap()
+            .iter()
+            .map(|v| v - 0.25)
+            .collect();
+        // the GPU code stops when the accumulated alpha is over 0.999
+        assert_close(&pix2rgb, &expected, 0., 2.0e-3, "pix2rgb");
+    }
 }
 
 #[test]
@@ -244,8 +251,10 @@ fn circle() {
     let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_circle::tile2idx_idx2pnt(
         stream,
         (tile_shape.0 as u32, tile_shape.1 as u32),
+        TILE_SIZE as u32,
         &xyndcz_dev,
         &rad_dev,
+        &mut Workspace::new(),
     )
     .unwrap();
     let (tile2idx, idx2pnt) = del_splat_cpu::tile_acceleration::tile2pnt_circle::<u32>(
@@ -281,4 +290,110 @@ fn circle() {
         .filter(|i| actual[i * 3..i * 3 + 3] != expected[i * 3..i * 3 + 3])
         .count();
     assert!(num_diff <= 2, "{num_diff} pixels are different");
+}
+
+/// the list should be the same as the CPU for any tile size, number of points and depth order,
+/// even if the temporary memory is shared
+#[test]
+fn tile_list() {
+    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(2);
+    let mut ws = Workspace::new();
+    for (num_pnt, tile_size) in [(3000, 16), (50000, 8), (1, 16), (700, 32), (3000, 256)] {
+        let (w, h) = (IMG_SHAPE.0 as f32, IMG_SHAPE.1 as f32);
+        let mut xyndcz = vec![];
+        let mut rad = vec![];
+        let mut aabb = vec![];
+        for _ in 0..num_pnt {
+            // the first point is always on the image. Some of the others are outside
+            let m = if rad.is_empty() { 0. } else { 30. };
+            let x: f32 = rng.random_range(-m..w + m);
+            let y: f32 = rng.random_range(-m..h + m);
+            let r: f32 = rng.random_range(0.1..20.);
+            // many points have the same depth
+            let z = rng.random_range(-9..10) as f32 * 0.1;
+            xyndcz.extend([x, y, z]);
+            rad.push(r);
+            aabb.extend([x - r, y - r, x + r, y + r]);
+        }
+        let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
+        let (xyndcz_dev, rad_dev, aabb_dev) = (dev(&xyndcz), dev(&rad), dev(&aabb));
+        let (tile2idx, idx2pnt) = del_splat_cpu::tile_acceleration::tile2pnt_gauss::<u32>(
+            &xyndcz, &aabb, IMG_SHAPE, tile_size,
+        );
+        let gauss = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
+            stream,
+            IMG_SHAPE_U32,
+            tile_size as u32,
+            &xyndcz_dev,
+            &aabb_dev,
+            &mut ws,
+        )
+        .unwrap();
+        let circle = del_splat_cudarc::splat_circle::tile2idx_idx2pnt(
+            stream,
+            (
+                IMG_SHAPE_U32.0.div_ceil(tile_size as u32),
+                IMG_SHAPE_U32.1.div_ceil(tile_size as u32),
+            ),
+            tile_size as u32,
+            &xyndcz_dev,
+            &rad_dev,
+            &mut ws,
+        )
+        .unwrap();
+        for (tile2idx_dev, idx2pnt_dev) in [gauss, circle] {
+            assert_eq!(tile2idx_dev.copy_to_host().unwrap(), tile2idx);
+            let idx2pnt_gpu = idx2pnt_dev.copy_to_host().unwrap();
+            assert_eq!(idx2pnt_gpu.len(), idx2pnt.len());
+            for w in tile2idx.windows(2) {
+                let (i0, i1) = (w[0] as usize, w[1] as usize);
+                // back to front. The points of the same depth are in the order of the index
+                let mut expected = idx2pnt[i0..i1].to_vec();
+                expected.sort_by(|&a, &b| {
+                    let z = |i: u32| xyndcz[i as usize * 3 + 2];
+                    z(a).total_cmp(&z(b)).then(a.cmp(&b))
+                });
+                assert_eq!(idx2pnt_gpu[i0..i1], expected);
+            }
+        }
+    }
+}
+
+/// all the points are outside of the image
+#[test]
+fn tile_list_empty() {
+    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
+    let xyndcz_dev = dev(&[-50., -50., 0.]);
+    let aabb_dev = dev(&[-60., -60., -40., -40.]);
+    let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
+        stream,
+        IMG_SHAPE_U32,
+        TILE_SIZE as u32,
+        &xyndcz_dev,
+        &aabb_dev,
+        &mut Workspace::new(),
+    )
+    .unwrap();
+    assert!(tile2idx_dev.copy_to_host().unwrap().iter().all(|&i| i == 0));
+    assert_eq!(idx2pnt_dev.n, 0);
+    let pix2rgb_dev = CuVec::<f32>::alloc_zeros(IMG_SHAPE.0 * IMG_SHAPE.1 * 3, stream).unwrap();
+    del_splat_cudarc::splat_gauss::rasterize_with_tile(
+        stream,
+        IMG_SHAPE_U32,
+        &pix2rgb_dev,
+        &xyndcz_dev,
+        &dev(&[1., 0., 1.]),
+        &aabb_dev,
+        &dev(&[1.]),
+        &dev(&[1., 1., 1.]),
+        TILE_SIZE as u32,
+        &tile2idx_dev,
+        &idx2pnt_dev,
+    )
+    .unwrap();
+    assert!(pix2rgb_dev.copy_to_host().unwrap().iter().all(|&v| v == 0.));
 }

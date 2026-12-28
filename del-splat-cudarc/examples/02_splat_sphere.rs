@@ -111,8 +111,10 @@ fn main() -> anyhow::Result<()> {
         let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_circle::tile2idx_idx2pnt(
             stream,
             (tile_shape.0 as u32, tile_shape.1 as u32),
+            TILE_SIZE as u32,
             &pnt2pixxydepth_dev,
             &pnt2pixrad_dev,
+            &mut del_splat_cudarc::tile_acceleration::Workspace::new(),
         )?;
         println!("tile2idx_idx2pnt: {:.2?}", now.elapsed());
         del_splat_cpu::tile_acceleration::check_tile2pnt_circle(

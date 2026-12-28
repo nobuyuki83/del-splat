@@ -162,7 +162,7 @@ dependencies = [
 [[package]]
 name = "del-cudarc-kernels"
 version = "0.1.2"
-source = "git+https://github.com/nobuyuki83/del-cudarc.git#2c24c01b0ea5c7345b69b3440e1488e2d04f17b5"
+source = "git+https://github.com/nobuyuki83/del-cudarc.git#f84f0e6e3205f2a32d3a5f93e5a1e33cfd99c2a1"
 dependencies = [
  "walkdir",
 ]
@@ -170,7 +170,7 @@ dependencies = [
 [[package]]
 name = "del-cudarc-sys"
 version = "0.1.2"
-source = "git+https://github.com/nobuyuki83/del-cudarc.git#2c24c01b0ea5c7345b69b3440e1488e2d04f17b5"
+source = "git+https://github.com/nobuyuki83/del-cudarc.git#f84f0e6e3205f2a32d3a5f93e5a1e33cfd99c2a1"
 dependencies = [
  "cudarc",
  "dashmap",
