@@ -65,28 +65,28 @@ void count_splat_in_tile(
         tile_w, tile_h, tile_size);
 }
 
+/// `ord2pnt`: the points sorted by the depth, `ord2idx`: where to write for each of the sorted points
 extern "C" __global__
 void fill_index_info(
   uint32_t num_pnt,
   const float* pnt2pixxydepth,
   const float* pnt2pixrad,
-  const uint32_t* pnt2idx,
-  uint64_t* idx2tiledepth,
+  const uint32_t* ord2pnt,
+  const uint32_t* ord2idx,
+  uint32_t* idx2tile,
   uint32_t* idx2pnt,
   uint32_t tile_w,
   uint32_t tile_h,
   uint32_t tile_size)
 {
-    int i_pnt = blockDim.x * blockIdx.x + threadIdx.x;
-    if( i_pnt >= num_pnt ){ return; }
+    const uint32_t i_ord = blockDim.x * blockIdx.x + threadIdx.x;
+    if( i_ord >= num_pnt ){ return; }
     //
-    const float* pixxy = pnt2pixxydepth + i_pnt * 3;
-    const float depth = pnt2pixxydepth[i_pnt * 3 + 2];
-    const float pixrad = pnt2pixrad[i_pnt];
-    const cuda::std::array<float,4> aabb = aabb2::from_point(pixxy, pixrad);
+    const uint32_t i_pnt = ord2pnt[i_ord];
+    const cuda::std::array<float,4> aabb = aabb2::from_point(pnt2pixxydepth + i_pnt * 3, pnt2pixrad[i_pnt]);
     tile_acceleration::fill_index_info(
-        i_pnt, aabb, depth,
-        pnt2idx, idx2tiledepth, idx2pnt,
+        i_pnt, aabb, ord2idx[i_ord],
+        idx2tile, idx2pnt,
         tile_w, tile_h, tile_size);
 }
 

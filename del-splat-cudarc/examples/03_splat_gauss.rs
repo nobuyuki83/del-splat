@@ -75,12 +75,14 @@ fn main() -> anyhow::Result<()> {
 
         let now = std::time::Instant::now();
         let tile_size = 16usize;
+        let mut workspace = del_splat_cudarc::tile_acceleration::Workspace::new();
         let (_tile2idx_dev, _idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
             stream,
             (img_shape.0 as u32, img_shape.1 as u32),
             tile_size as u32,
             &pnt2pixxydepth_dev,
             &pnt2pixaabb_dev,
+            &mut workspace,
         )
         .unwrap();
         println!(
@@ -93,6 +95,7 @@ fn main() -> anyhow::Result<()> {
             tile_size as u32,
             &pnt2pixxydepth_dev,
             &pnt2pixaabb_dev,
+            &mut workspace,
         )
         .unwrap();
         println!(
