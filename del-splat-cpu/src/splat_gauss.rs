@@ -17,6 +17,10 @@ fn world2pix(
 /// box (min_x, min_y, max_x, max_y) that does not include any pixel and does not overlap with any tile
 pub const EMPTY_AABB: [f32; 4] = [1f32, 1f32, -1f32, -1f32];
 
+/// A Gaussian is drawn inside the ellipse of three standard deviations. This is the squared distance
+/// from the center in the unit of the standard deviation. The bounding box encloses this ellipse
+pub const DIST2_MAX: f32 = 9f32;
+
 /// project 3D Gaussians to 2D Gaussians on the image
 /// * `pnt2scale` - standard deviation along the principal axes
 /// * `pnt2pixcovinv` - inverse of the 2D covariance matrix
@@ -103,6 +107,9 @@ impl Splats<'_> {
             let rgb = arrayref::array_ref![self.pnt2rgb, i_pnt * 3, 3];
             let t0 = [t[0] - pixxy[0], t[1] - pixxy[1]];
             let e = del_geo_core::mat2_sym::mult_vec_from_both_sides(pixcovinv, &t0, &t0);
+            if e > DIST2_MAX {
+                continue;
+            }
             let e = (-0.5 * e).exp() * self.pnt2opacity[i_pnt];
             let e_out = alpha_occu * e;
             out[0] += rgb[0] * e_out;

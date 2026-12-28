@@ -140,6 +140,9 @@ fn check_gauss(s: &Scene) -> Vec<f32> {
             let (dx, dy) = (t[0] - xyndcz[i * 3], t[1] - xyndcz[i * 3 + 1]);
             let c = &covinv[i * 3..i * 3 + 3];
             let e = c[0] * dx * dx + 2. * c[1] * dx * dy + c[2] * dy * dy;
+            if e > del_splat_cpu::splat_gauss::DIST2_MAX {
+                continue;
+            }
             let a = (-0.5 * e).exp() * s.opacity[i];
             // back to front "over" compositing
             out = std::array::from_fn(|k| a * s.rgb[i * 3 + k] + (1. - a) * out[k]);
@@ -173,7 +176,6 @@ fn check_gauss(s: &Scene) -> Vec<f32> {
             &pix2rgb_dev,
             &xyndcz_dev,
             &covinv_dev,
-            &aabb_dev,
             &dev(&s.opacity),
             &dev(&s.rgb),
             tile_size as u32,
@@ -434,7 +436,6 @@ fn tile_list_empty() {
         &pix2rgb_dev,
         &xyndcz_dev,
         &dev(&[1., 0., 1.]),
-        &aabb_dev,
         &dev(&[1.]),
         &dev(&[1., 1., 1.]),
         TILE_SIZE as u32,

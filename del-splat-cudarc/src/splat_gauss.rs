@@ -53,6 +53,8 @@ pub fn project(
 
 /// rasterize 2D Gaussians. `pix2rgb_dev` should be initialized, because the color is added to it
 ///
+/// A Gaussian is drawn inside the ellipse of three standard deviations.
+///
 /// * `tile_size` - up to 32
 #[allow(clippy::too_many_arguments)]
 pub fn rasterize_with_tile(
@@ -61,7 +63,6 @@ pub fn rasterize_with_tile(
     pix2rgb_dev: &CuVec<f32>,
     pnt2pixxydepth_dev: &CuVec<f32>,
     pnt2pixconvinv_dev: &CuVec<f32>,
-    pnt2pixaabb_dev: &CuVec<f32>,
     pnt2opacity_dev: &CuVec<f32>,
     pnt2rgb: &CuVec<f32>,
     tile_size: u32,
@@ -82,8 +83,8 @@ pub fn rasterize_with_tile(
     let cfg = del_cudarc_sys::LaunchConfig {
         grid_dim: (tile_shape.0, tile_shape.1, 1),
         block_dim: (tile_size, tile_size, 1),
-        // position, opacity, index (4), aabb (4), and inverse of covariance (3) for each thread
-        shared_mem_bytes: tile_size * tile_size * 11 * 4,
+        // position, opacity, index (4), and inverse of covariance (3) for each thread
+        shared_mem_bytes: tile_size * tile_size * 7 * 4,
     };
     let func = del_cudarc_sys::cache_func::get_function_cached(
         "del_splat::splat_gauss",
@@ -100,7 +101,6 @@ pub fn rasterize_with_tile(
         builder.arg_dptr(pix2rgb_dev.dptr);
         builder.arg_dptr(pnt2pixxydepth_dev.dptr);
         builder.arg_dptr(pnt2pixconvinv_dev.dptr);
-        builder.arg_dptr(pnt2pixaabb_dev.dptr);
         builder.arg_dptr(pnt2opacity_dev.dptr);
         builder.arg_dptr(pnt2rgb.dptr);
         builder.arg_u32(tile_shape.0);
@@ -116,7 +116,7 @@ pub fn rasterize_with_tile(
 /// gradient of the loss with respect to the 2D Gaussians, which are the input of [`rasterize_with_tile`]
 ///
 /// The gradients are **added** to `dw_*`. Initialize them with zero.
-/// The order of the depth is assumed to be constant.
+/// The order of the depth and the pixels in the ellipses are assumed to be constant.
 /// The last few digits may differ for each run, because the order of the summation is not fixed.
 ///
 /// * `dw_pix2rgb` - gradient of the loss with respect to the image
@@ -132,7 +132,6 @@ pub fn rasterize_with_tile_backward(
     dw_pix2rgb: &CuVec<f32>,
     pnt2pixxydepth: &CuVec<f32>,
     pnt2pixconvinv: &CuVec<f32>,
-    pnt2pixaabb: &CuVec<f32>,
     pnt2opacity: &CuVec<f32>,
     pnt2rgb: &CuVec<f32>,
     tile_size: u32,
@@ -161,8 +160,8 @@ pub fn rasterize_with_tile_backward(
     let cfg = del_cudarc_sys::LaunchConfig {
         grid_dim: (tile_shape.0, tile_shape.1, 1),
         block_dim: (tile_size, tile_size, 1),
-        // position, opacity, index (4), aabb (4), and inverse of covariance (3) for each thread
-        shared_mem_bytes: tile_size * tile_size * 11 * 4,
+        // position, opacity, index (4), and inverse of covariance (3) for each thread
+        shared_mem_bytes: tile_size * tile_size * 7 * 4,
     };
     let func = del_cudarc_sys::cache_func::get_function_cached(
         "del_splat::splat_gauss",
@@ -176,7 +175,6 @@ pub fn rasterize_with_tile_backward(
     builder.arg_dptr(dw_pix2rgb.dptr);
     builder.arg_dptr(pnt2pixxydepth.dptr);
     builder.arg_dptr(pnt2pixconvinv.dptr);
-    builder.arg_dptr(pnt2pixaabb.dptr);
     builder.arg_dptr(pnt2opacity.dptr);
     builder.arg_dptr(pnt2rgb.dptr);
     builder.arg_u32(tile_shape.0);
