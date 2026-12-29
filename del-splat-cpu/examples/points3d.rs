@@ -52,9 +52,9 @@ fn main() -> anyhow::Result<()> {
         for _i in 0..num_pnt {
             let val01_a = reng.random::<f32>();
             let val01_b = reng.random::<f32>();
-            let barycrd = del_msh_cpu::trimesh::sample_uniformly(&cumsumarea, val01_a, val01_b);
-            let tri = del_msh_cpu::trimesh3::to_tri3(&tri2vtx, &vtx2xyz, barycrd.0);
-            let pos_world = tri.position_from_barycentric_coordinates(barycrd.1, barycrd.2);
+            let point = del_msh_cpu::trimesh::sample_uniformly(&cumsumarea, val01_a, val01_b);
+            let tri = del_msh_cpu::trimesh3::to_tri3(&tri2vtx, &vtx2xyz, point.i_tri);
+            let pos_world = tri.position_from_barycentric_coordinates(point.bc[0], point.bc[1]);
             let normal_world = del_geo_core::vec3::normalize(&tri.normal());
             let color = [
                 normal_world[0] * 0.5 + 0.5,

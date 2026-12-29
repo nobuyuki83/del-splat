@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-cuda = ["dep:del-splat-cuda-kernels", "dep:del-cudarc-sys"]
+cuda = ["dep:del-splat-cuda-kernels", "dep:del-cudarc"]
 
 [dependencies]
 arrayref = "0.3.9"
@@ -20,14 +20,13 @@ del-splat-cpu.workspace = true
 del-canvas.workspace = true
 
 # for develop
-#del-cudarc-sys = {path="../../del-cudarc/del-cudarc-sys", optional = true}
+#del-cudarc = {path="../../del-cudarc", optional = true}
 #del-splat-cuda-kernels = {workspace = true, optional = true }
 
 # for GitHub push
-del-cudarc-sys = {git="https://github.com/nobuyuki83/del-cudarc.git", optional = true}
+del-cudarc = {git="https://github.com/nobuyuki83/del-cudarc.git", optional = true}
 del-splat-cuda-kernels = {workspace = true, optional = true }
 
-# del-cudarc = {git="https://github.com/nobuyuki83/del-cudarc.git", optional = true}
 
 
 [dev-dependencies]

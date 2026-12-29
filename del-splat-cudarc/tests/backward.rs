@@ -1,7 +1,7 @@
 //! check the gradient of the CUDA implementation
 #![cfg(feature = "cuda")]
 
-use del_cudarc_sys::{cu::CUstream, CuVec};
+use del_cudarc::{cu::CUstream, CuVec};
 use del_splat_cpu::splat_gaussian2 as cpu;
 use del_splat_cpu::splat_gaussian2::{NDOF_GAUSS, NDOF_SPLAT};
 use del_splat_cudarc::{splat_gauss, tile_acceleration::Workspace};
@@ -12,8 +12,8 @@ const IMG_SHAPE: (usize, usize) = (160, 160);
 const IMG_SHAPE_U32: (u32, u32) = (IMG_SHAPE.0 as u32, IMG_SHAPE.1 as u32);
 
 fn stream() -> CUstream {
-    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
-    del_cudarc_sys::create_stream_in_current_context().unwrap()
+    del_cudarc::init_cuda_and_make_context(0).unwrap();
+    del_cudarc::create_stream_in_current_context().unwrap()
 }
 
 fn dev(v: &[f32]) -> CuVec<f32> {

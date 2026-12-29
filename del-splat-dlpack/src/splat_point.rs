@@ -107,18 +107,18 @@ pub fn splat_point_rasterize_zbuffer(
         }
         #[cfg(feature = "cuda")]
         dlpack::device_type_codes::GPU => {
-            use del_cudarc_sys::{cu, cuda_check};
+            use del_cudarc::{cu, cuda_check};
             cuda_check!(cu::cuInit(0)).unwrap();
-            let stream = del_cudarc_sys::stream_from_u64(stream_ptr);
+            let stream = del_cudarc::stream_from_u64(stream_ptr);
             // 1st pass resolves the nearest depth, 2nd pass writes the color of the nearest point
             for func_name in ["rasterize_zbuffer_depth", "rasterize_zbuffer_color"] {
-                let func = del_cudarc_sys::cache_func::get_function_cached(
+                let func = del_cudarc::cache_func::get_function_cached(
                     "del_splat::splat_point",
                     del_splat_cuda_kernels::get("splat_point").unwrap(),
                     func_name,
                 )
                 .unwrap();
-                let mut builder = del_cudarc_sys::Builder::new(stream);
+                let mut builder = del_cudarc::Builder::new(stream);
                 builder.arg_u32(num_pnt as u32);
                 builder.arg_data(&pnt2pixxyndcz.data);
                 builder.arg_data(&pnt2rgb.data);
@@ -130,7 +130,7 @@ pub fn splat_point_rasterize_zbuffer(
                 builder
                     .launch_kernel(
                         func,
-                        del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+                        del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(
                             num_pnt as u32,
                             func,
                             0,

@@ -1,6 +1,6 @@
 //! list of the splats for each tile, sorted by the depth
 
-use del_cudarc_sys::{cu::CUstream, sort_by_key_cub, CuVec};
+use del_cudarc::{cu::CUstream, sort_by_key_cub, CuVec};
 
 /// device memory that grows when necessary
 struct Buffer<T>(Option<CuVec<T>>);
@@ -65,7 +65,7 @@ pub(crate) fn tile2idx_idx2pnt(
     tile_size: u32,
     ws: &mut Workspace,
 ) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
-    use del_cudarc_sys::cumsum::exclusive_scan;
+    use del_cudarc::cumsum::exclusive_scan;
     let msg = anyhow::Error::msg::<String>;
     let num_pnt = pnt2pixxydepth.n / 3;
     let num_tile = (tile_shape.0 * tile_shape.1) as usize;
@@ -77,14 +77,14 @@ pub(crate) fn tile2idx_idx2pnt(
      -> anyhow::Result<()> {
         let fatbin = del_splat_cuda_kernels::get(kernel.1).unwrap();
         let fnc =
-            del_cudarc_sys::cache_func::get_function_cached(kernel.0, fatbin, name).map_err(msg)?;
-        let mut builder = del_cudarc_sys::Builder::new(stream);
+            del_cudarc::cache_func::get_function_cached(kernel.0, fatbin, name).map_err(msg)?;
+        let mut builder = del_cudarc::Builder::new(stream);
         // the builder keeps the pointers to the elements of this vector
         builder.vec_u32.reserve(params.len() + 1);
         builder.arg_u32(num_thread as u32);
         arrays.iter().for_each(|&a| builder.arg_dptr(a));
         params.iter().for_each(|&a| builder.arg_u32(a));
-        let cfg = del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+        let cfg = del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(
             num_thread as u32,
             fnc,
             0,
@@ -156,7 +156,7 @@ pub(crate) fn tile2idx_idx2pnt(
     // where to write the pairs for each of the sorted points
     let ord2cnt = ws.ord2cnt.view(num_vis + 1)?;
     ord2cnt.set_zeros(stream).map_err(msg)?; // the last element should be zero
-    del_cudarc_sys::array1d::permute(
+    del_cudarc::array1d::permute(
         stream,
         &CuVec::from_dptr(ord2cnt.dptr, num_vis),
         &ord2pnt,

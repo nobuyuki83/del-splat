@@ -160,29 +160,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "del-cudarc-kernels"
-version = "0.1.2"
-source = "git+https://github.com/nobuyuki83/del-cudarc.git#f84f0e6e3205f2a32d3a5f93e5a1e33cfd99c2a1"
-dependencies = [
- "walkdir",
-]
-
-[[package]]
-name = "del-cudarc-sys"
-version = "0.1.2"
-source = "git+https://github.com/nobuyuki83/del-cudarc.git#f84f0e6e3205f2a32d3a5f93e5a1e33cfd99c2a1"
+name = "del-cudarc"
+version = "0.2.0"
+source = "git+https://github.com/nobuyuki83/del-cudarc.git#6b78b6ff245537477a27cfa94dedaa0a7dc6e9fb"
 dependencies = [
  "cudarc",
  "dashmap",
- "del-cudarc-kernels",
 ]
 
 [[package]]
 name = "del-dlpack"
 version = "0.1.0"
-source = "git+https://github.com/nobuyuki83/del-dlpack#6437be1e6fc40b317bf044e16d58ad2ce3536698"
+source = "git+https://github.com/nobuyuki83/del-dlpack#18f86cc3fc40fa4063be9d0566492d21df052abd"
 dependencies = [
- "del-cudarc-sys",
+ "del-cudarc",
  "dlpack",
  "pyo3",
 ]
@@ -203,7 +194,7 @@ dependencies = [
 [[package]]
 name = "del-geo-core"
 version = "0.1.44"
-source = "git+https://github.com/nobuyuki83/del-geo.git#777557118017290dbd361fb8a921e8b4a852899a"
+source = "git+https://github.com/nobuyuki83/del-geo.git#293d9f9625bbd4e94416bc8dcdd5844e98cdc3fa"
 dependencies = [
  "itertools 0.15.0",
  "num-complex",
@@ -215,12 +206,12 @@ dependencies = [
 [[package]]
 name = "del-geo-cpp-headers"
 version = "0.1.44"
-source = "git+https://github.com/nobuyuki83/del-geo.git#777557118017290dbd361fb8a921e8b4a852899a"
+source = "git+https://github.com/nobuyuki83/del-geo.git#293d9f9625bbd4e94416bc8dcdd5844e98cdc3fa"
 
 [[package]]
 name = "del-msh-cpu"
 version = "0.1.54"
-source = "git+https://github.com/nobuyuki83/del-msh.git#0445fa86941b8000a01e578780706f13f3f78404"
+source = "git+https://github.com/nobuyuki83/del-msh.git#3b14965ecc48e7c65dcb62079ca514ecb88655be"
 dependencies = [
  "anyhow",
  "arrayref",
@@ -264,7 +255,7 @@ dependencies = [
  "anyhow",
  "arrayref",
  "del-canvas",
- "del-cudarc-sys",
+ "del-cudarc",
  "del-geo-core 0.1.44 (git+https://github.com/nobuyuki83/del-geo.git)",
  "del-msh-cpu",
  "del-splat-cpu",
@@ -281,8 +272,7 @@ name = "del-splat-dlpack"
 version = "0.1.0"
 dependencies = [
  "arrayref",
- "del-cudarc-kernels",
- "del-cudarc-sys",
+ "del-cudarc",
  "del-dlpack",
  "del-splat-cpu",
  "del-splat-cuda-kernels",

@@ -1,4 +1,4 @@
-use del_cudarc_sys::{cu::CUstream, CuVec};
+use del_cudarc::{cu::CUstream, CuVec};
 
 /// Compute the color of the points seen from the camera using the spherical harmonics.
 /// See `del_splat_cpu::pnt2sh::to_rgb` for the arguments
@@ -60,13 +60,13 @@ fn launch(
     assert_eq!(pnt2rgbdc.n, num_pnt * 3);
     assert_eq!(pnt2sh.n, num_pnt * 45);
     assert_eq!(pnt2rgb.n, num_pnt * 3);
-    let fnc = del_cudarc_sys::cache_func::get_function_cached(
+    let fnc = del_cudarc::cache_func::get_function_cached(
         "del_splat::pnt2sh",
         del_splat_cuda_kernels::get("pnt2sh").unwrap(),
         "to_rgb",
     )
     .unwrap();
-    let mut builder = del_cudarc_sys::Builder::new(stream);
+    let mut builder = del_cudarc::Builder::new(stream);
     // the builder keeps the pointers to the elements of these vectors
     builder.vec_u32.reserve(2);
     builder.vec_f32.reserve(5);
@@ -84,7 +84,7 @@ fn launch(
     builder.arg_f32(img_shape.1 as f32);
     builder.arg_dptr(pnt2rgb.dptr);
     let cfg =
-        del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, fnc, 0, 0)
+        del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, fnc, 0, 0)
             .unwrap();
     builder.launch_kernel(fnc, cfg).unwrap();
     Ok(())

@@ -1,7 +1,7 @@
 // ---------------------------------
 // below: global funcs
 
-use del_cudarc_sys::{cu::CUstream, CuVec};
+use del_cudarc::{cu::CUstream, CuVec};
 
 /// project 3D Gaussians to 2D Gaussians on the image
 #[allow(clippy::too_many_arguments)]
@@ -17,14 +17,14 @@ pub fn project(
     img_shape: (u32, u32),
 ) -> anyhow::Result<()> {
     let num_pnt = pnt2xyz.n / 3;
-    let fnc = del_cudarc_sys::cache_func::get_function_cached(
+    let fnc = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
         del_splat_cuda_kernels::get("splat_gauss").unwrap(),
         "project",
     )
     .unwrap();
     {
-        let mut builder = del_cudarc_sys::Builder::new(stream);
+        let mut builder = del_cudarc::Builder::new(stream);
         builder.arg_u32(num_pnt as u32);
         builder.arg_dptr(pnt2pixxydepth.dptr);
         builder.arg_dptr(pnt2pixconvinv.dptr);
@@ -38,7 +38,7 @@ pub fn project(
         builder
             .launch_kernel(
                 fnc,
-                del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+                del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(
                     num_pnt as u32,
                     fnc,
                     0,
@@ -80,20 +80,20 @@ pub fn rasterize_with_tile(
     );
     assert_eq!(tile2idx_dev.n, (tile_shape.0 * tile_shape.1 + 1) as usize);
     // gpu splat
-    let cfg = del_cudarc_sys::LaunchConfig {
+    let cfg = del_cudarc::LaunchConfig {
         grid_dim: (tile_shape.0, tile_shape.1, 1),
         block_dim: (tile_size, tile_size, 1),
         // position, opacity, index (4), and inverse of covariance (3) for each thread
         shared_mem_bytes: tile_size * tile_size * 7 * 4,
     };
-    let func = del_cudarc_sys::cache_func::get_function_cached(
+    let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
         del_splat_cuda_kernels::get("splat_gauss").unwrap(),
         "rasterize_with_tile",
     )
     .unwrap();
     {
-        let mut builder = del_cudarc_sys::Builder::new(stream);
+        let mut builder = del_cudarc::Builder::new(stream);
         // the builder keeps the pointers to the elements of this vector
         builder.vec_u32.reserve(5);
         builder.arg_u32(img_shape.0);
@@ -157,19 +157,19 @@ pub fn rasterize_with_tile_backward(
     assert_eq!(dw_pnt2pixconvinv.n, num_pnt * 3);
     assert_eq!(dw_pnt2opacity.n, num_pnt);
     assert_eq!(dw_pnt2rgb.n, num_pnt * 3);
-    let cfg = del_cudarc_sys::LaunchConfig {
+    let cfg = del_cudarc::LaunchConfig {
         grid_dim: (tile_shape.0, tile_shape.1, 1),
         block_dim: (tile_size, tile_size, 1),
         // position, opacity, index (4), and inverse of covariance (3) for each thread
         shared_mem_bytes: tile_size * tile_size * 7 * 4,
     };
-    let func = del_cudarc_sys::cache_func::get_function_cached(
+    let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
         del_splat_cuda_kernels::get("splat_gauss").unwrap(),
         "rasterize_with_tile_backward",
     )
     .map_err(anyhow::Error::msg)?;
-    let mut builder = del_cudarc_sys::Builder::new(stream);
+    let mut builder = del_cudarc::Builder::new(stream);
     builder.arg_u32(img_shape.0);
     builder.arg_u32(img_shape.1);
     builder.arg_dptr(dw_pix2rgb.dptr);
@@ -216,13 +216,13 @@ pub fn project_backward(
     for a in [dw_pnt2pixconvinv, dw_pnt2xyz, dw_pnt2scale, dw_pnt2rot] {
         assert_eq!(a.n, num_pnt * 3);
     }
-    let func = del_cudarc_sys::cache_func::get_function_cached(
+    let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
         del_splat_cuda_kernels::get("splat_gauss").unwrap(),
         "project_backward",
     )
     .map_err(anyhow::Error::msg)?;
-    let mut builder = del_cudarc_sys::Builder::new(stream);
+    let mut builder = del_cudarc::Builder::new(stream);
     builder.arg_u32(num_pnt as u32);
     builder.arg_dptr(pnt2xyz.dptr);
     builder.arg_dptr(pnt2quat.dptr);
@@ -237,7 +237,7 @@ pub fn project_backward(
     builder.arg_dptr(dw_pnt2scale.dptr);
     builder.arg_dptr(dw_pnt2rot.dptr);
     let cfg =
-        del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, func, 0, 0)
+        del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(num_pnt as u32, func, 0, 0)
             .map_err(anyhow::Error::msg)?;
     builder.launch_kernel(func, cfg).map_err(anyhow::Error::msg)
 }

@@ -5,7 +5,7 @@
 #[path = "../../../del-splat-cpu/tests/spot/mod.rs"]
 pub mod spot;
 
-use del_cudarc_sys::{cu::CUstream, CuVec};
+use del_cudarc::{cu::CUstream, CuVec};
 use del_splat_cpu::splat_gaussian2::NDOF_GAUSS;
 use del_splat_cudarc::{splat_gauss, tile_acceleration::Workspace};
 
@@ -19,9 +19,9 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(img_size: usize) -> Self {
-        del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
+        del_cudarc::init_cuda_and_make_context(0).unwrap();
         Self {
-            stream: del_cudarc_sys::create_stream_in_current_context().unwrap(),
+            stream: del_cudarc::create_stream_in_current_context().unwrap(),
             workspace: Workspace::new(),
             img_size,
         }

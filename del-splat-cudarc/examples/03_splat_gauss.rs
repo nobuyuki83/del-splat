@@ -1,5 +1,5 @@
 #[cfg(feature = "cuda")]
-use del_cudarc_sys::{cu, CuVec};
+use del_cudarc::{cu, CuVec};
 
 #[cfg(feature = "cuda")]
 fn main() -> anyhow::Result<()> {
@@ -34,10 +34,10 @@ fn main() -> anyhow::Result<()> {
     };
     // --------------------------
     // below: cuda code from here
-    del_cudarc_sys::cache_func::clear();
-    let (dev, _ctx) = del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
+    del_cudarc::cache_func::clear();
+    let (dev, _ctx) = del_cudarc::init_cuda_and_make_context(0).unwrap();
     {
-        let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+        let stream = del_cudarc::create_stream_in_current_context().unwrap();
         //
         let transform_world2ndc_dev = CuVec::<f32>::from_slice(&transform_world2ndc).unwrap();
         let pnt2xyz_dev = CuVec::<f32>::from_slice(&pnt2xyz).unwrap();
@@ -195,9 +195,9 @@ fn main() -> anyhow::Result<()> {
                 now.elapsed()
             );
         }
-        del_cudarc_sys::cuda_check!(cu::cuStreamDestroy_v2(stream)).unwrap();
+        del_cudarc::cuda_check!(cu::cuStreamDestroy_v2(stream)).unwrap();
     }
-    del_cudarc_sys::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
+    del_cudarc::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
     Ok(())
 }
 

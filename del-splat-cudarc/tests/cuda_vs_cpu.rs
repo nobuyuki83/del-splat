@@ -1,7 +1,7 @@
 //! check that the CUDA implementation gives the same result as the CPU implementation
 #![cfg(feature = "cuda")]
 
-use del_cudarc_sys::CuVec;
+use del_cudarc::CuVec;
 use del_splat_cudarc::tile_acceleration::Workspace;
 use rand::{Rng, SeedableRng};
 
@@ -90,8 +90,8 @@ fn gauss_camera_inside_points() {
 
 /// compare the projection, the tile list and the image with the CPU. Returns the bounding boxes
 fn check_gauss(s: &Scene) -> Vec<f32> {
-    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
-    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    del_cudarc::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc::create_stream_in_current_context().unwrap();
     let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
     // projection
     let xyndcz_dev = CuVec::<f32>::with_capacity(NUM_PNT * 3).unwrap();
@@ -204,8 +204,8 @@ fn sh_color() {
         .map(|_| rng.random_range(-0.3..0.3))
         .collect();
     let cam_pos = [0.1f32, -0.05, 2.0];
-    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
-    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    del_cudarc::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc::create_stream_in_current_context().unwrap();
     let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
     for degree in 0..=3 {
         let rgb_dev = CuVec::<f32>::with_capacity(NUM_PNT * 3).unwrap();
@@ -260,8 +260,8 @@ fn sh_color() {
 fn circle() {
     let s = scene();
     let radius = 0.02f32;
-    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
-    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    del_cudarc::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc::create_stream_in_current_context().unwrap();
     let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
     // projection
     let xyndcz_dev = CuVec::<f32>::with_capacity(NUM_PNT * 3).unwrap();
@@ -345,8 +345,8 @@ fn circle() {
 /// even if the temporary memory is shared
 #[test]
 fn tile_list() {
-    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
-    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    del_cudarc::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc::create_stream_in_current_context().unwrap();
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(2);
     let mut ws = Workspace::new();
     for (num_pnt, tile_size) in [(3000, 16), (50000, 8), (1, 16), (700, 32), (3000, 256)] {
@@ -413,8 +413,8 @@ fn tile_list() {
 /// all the points are outside of the image
 #[test]
 fn tile_list_empty() {
-    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
-    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    del_cudarc::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc::create_stream_in_current_context().unwrap();
     let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
     let xyndcz_dev = dev(&[-50., -50., 0.]);
     let aabb_dev = dev(&[-60., -60., -40., -40.]);
@@ -449,8 +449,8 @@ fn tile_list_empty() {
 /// The box of a splat near the camera can be much larger than the image. This should not take time
 #[test]
 fn tile_list_huge_splat() {
-    del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
-    let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+    del_cudarc::init_cuda_and_make_context(0).unwrap();
+    let stream = del_cudarc::create_stream_in_current_context().unwrap();
     let dev = |v: &[f32]| CuVec::<f32>::from_slice(v).unwrap();
     let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
         stream,
