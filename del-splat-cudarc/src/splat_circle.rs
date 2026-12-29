@@ -1,4 +1,4 @@
-use del_cudarc_sys::{cu, cu::CUstream, CuVec};
+use del_cudarc::{cu, cu::CUstream, CuVec, CuVecMut};
 
 /// list of the points for each tile, sorted from back to front
 ///
@@ -13,7 +13,7 @@ pub fn tile2idx_idx2pnt(
     pnt2pixxydepth: &CuVec<f32>,
     pnt2pixrad: &CuVec<f32>,
     workspace: &mut crate::tile_acceleration::Workspace,
-) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
+) -> anyhow::Result<(CuVecMut<u32>, CuVecMut<u32>)> {
     crate::tile_acceleration::tile2idx_idx2pnt(
         stream,
         ("del_splat::splat_circle", "splat_circle"),
@@ -29,13 +29,13 @@ pub fn tile2idx_idx2pnt(
 pub fn project(
     stream: cu::CUstream,
     pnt2xyz: &CuVec<f32>,
-    pnt2pixxydepth: &CuVec<f32>,
-    pnt2pixrad: &CuVec<f32>,
+    pnt2pixxydepth: &CuVecMut<f32>,
+    pnt2pixrad: &CuVecMut<f32>,
     transform_world2ndc: &CuVec<f32>,
     img_shape: (u32, u32),
     radius: f32,
 ) -> anyhow::Result<()> {
-    let func = del_cudarc_sys::cache_func::get_function_cached(
+    let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_circle",
         del_splat_cuda_kernels::get("splat_circle").unwrap(),
         "project",
@@ -43,7 +43,7 @@ pub fn project(
     .unwrap();
     let num_pnt = pnt2xyz.n / 3;
     {
-        let mut builder = del_cudarc_sys::Builder::new(stream);
+        let mut builder = del_cudarc::Builder::new(stream);
         let img_shape_0 = img_shape.0;
         let img_shape_1 = img_shape.1;
         builder.arg_u32(num_pnt as u32);
@@ -57,7 +57,7 @@ pub fn project(
         builder
             .launch_kernel(
                 func,
-                del_cudarc_sys::LaunchConfig::from_num_thread_for_max_occupancy(
+                del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(
                     num_pnt as u32,
                     func,
                     0,
@@ -75,7 +75,7 @@ pub fn project(
 pub fn rasterize_with_tile(
     stream: CUstream,
     img_shape: (u32, u32),
-    pix2rgb_dev: &CuVec<f32>,
+    pix2rgb_dev: &CuVecMut<f32>,
     pnt2pixxydepth_dev: &CuVec<f32>,
     pnt2pixrad_dev: &CuVec<f32>,
     pnt2rgb: &CuVec<f32>,
@@ -98,19 +98,19 @@ pub fn rasterize_with_tile(
             },
     );
     // gpu splat
-    let cfg = del_cudarc_sys::LaunchConfig {
+    let cfg = del_cudarc::LaunchConfig {
         grid_dim: (tile_shape.0, tile_shape.1, 1),
         block_dim: (tile_size, tile_size, 1),
         shared_mem_bytes: 0,
     };
-    let fnc = del_cudarc_sys::cache_func::get_function_cached(
+    let fnc = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_circle",
         del_splat_cuda_kernels::get("splat_circle").unwrap(),
         "rasterize_with_tile",
     )
     .unwrap();
     {
-        let mut builder = del_cudarc_sys::Builder::new(stream);
+        let mut builder = del_cudarc::Builder::new(stream);
         // the builder keeps the pointers to the elements of this vector
         builder.vec_u32.reserve(5);
         builder.arg_u32(img_shape.0);

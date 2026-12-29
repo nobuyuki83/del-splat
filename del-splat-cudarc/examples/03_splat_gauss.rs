@@ -1,5 +1,5 @@
 #[cfg(feature = "cuda")]
-use del_cudarc_sys::{cu, CuVec};
+use del_cudarc::{cu, CuVec, CuVecMut};
 
 #[cfg(feature = "cuda")]
 fn main() -> anyhow::Result<()> {
@@ -34,10 +34,10 @@ fn main() -> anyhow::Result<()> {
     };
     // --------------------------
     // below: cuda code from here
-    del_cudarc_sys::cache_func::clear();
-    let (dev, _ctx) = del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
+    del_cudarc::cache_func::clear();
+    let (dev, _ctx) = del_cudarc::init_cuda_and_make_context(0).unwrap();
     {
-        let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+        let stream = del_cudarc::create_stream_in_current_context().unwrap();
         //
         let transform_world2ndc_dev = CuVec::<f32>::from_slice(&transform_world2ndc).unwrap();
         let pnt2xyz_dev = CuVec::<f32>::from_slice(&pnt2xyz).unwrap();
@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
         let pnt2opacity_dev = CuVec::<f32>::from_slice(&pnt2opacity).unwrap();
         let num_pnt = pnt2xyz.len() / 3;
         // view-dependent color
-        let pnt2rgb_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
+        let pnt2rgb_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
         del_splat_cudarc::pnt2sh::to_rgb(
             stream,
             &pnt2xyz_dev,
@@ -58,9 +58,9 @@ fn main() -> anyhow::Result<()> {
         )?;
         let pnt2rgb = pnt2rgb_dev.copy_to_host().unwrap();
         //
-        let pnt2pixxydepth_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
-        let pnt2pixconvinv_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
-        let pnt2pixaabb_dev = CuVec::<f32>::with_capacity(num_pnt * 4).unwrap();
+        let pnt2pixxydepth_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
+        let pnt2pixconvinv_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
+        let pnt2pixaabb_dev = CuVecMut::<f32>::with_capacity(num_pnt * 4).unwrap();
         del_splat_cudarc::splat_gauss::project(
             stream,
             &pnt2xyz_dev,
@@ -106,7 +106,7 @@ fn main() -> anyhow::Result<()> {
         {
             let now = std::time::Instant::now();
             let pix2rgb_dev =
-                CuVec::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
+                CuVecMut::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
             del_splat_cudarc::splat_gauss::rasterize_with_tile(
                 stream,
                 (img_shape.0 as u32, img_shape.1 as u32),
@@ -195,9 +195,9 @@ fn main() -> anyhow::Result<()> {
                 now.elapsed()
             );
         }
-        del_cudarc_sys::cuda_check!(cu::cuStreamDestroy_v2(stream)).unwrap();
+        del_cudarc::cuda_check!(cu::cuStreamDestroy_v2(stream)).unwrap();
     }
-    del_cudarc_sys::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
+    del_cudarc::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
     Ok(())
 }
 

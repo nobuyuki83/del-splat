@@ -14,8 +14,8 @@ The local path may be used while developing, but **it must never be committed**,
 | File | Dependencies to switch |
 | --- | --- |
 | `Cargo.toml` | `del-geo-core`, `del-msh-cpu`, `del-canvas`, `del-dlpack` |
-| `del-splat-cudarc/Cargo.toml` | `del-cudarc-sys` |
-| `del-splat-dlpack/Cargo.toml` | `del-cudarc-sys`, `del-cudarc-kernels` |
+| `del-splat-cudarc/Cargo.toml` | `del-cudarc` |
+| `del-splat-dlpack/Cargo.toml` | `del-cudarc` |
 | `del-splat-cuda-kernels/Cargo.toml` | `del-geo-cpp-headers` |
 
 Paths inside this repository (`del-splat-cpu`, `del-splat-cudarc`, `del-splat-cuda-kernels`) stay as they are.

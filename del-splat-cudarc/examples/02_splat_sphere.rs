@@ -1,6 +1,6 @@
 #[cfg(feature = "cuda")]
 fn main() -> anyhow::Result<()> {
-    use del_cudarc_sys::cu;
+    use del_cudarc::cu;
     // let path = "/Users/nobuyuki/project/juice_box1.ply";
     let file_path = "asset/juice_box.ply";
     let (pnt2xyz, pnt2rgb) = del_splat_cpu::io_ply::read_xyzrgb::<_>(file_path)?;
@@ -32,17 +32,17 @@ fn main() -> anyhow::Result<()> {
     dbg!(transform_world2ndc);
     let radius = 0.0015f32;
     //
-    del_cudarc_sys::cache_func::clear();
-    let (dev, _ctx) = del_cudarc_sys::init_cuda_and_make_context(0).unwrap();
+    del_cudarc::cache_func::clear();
+    let (dev, _ctx) = del_cudarc::init_cuda_and_make_context(0).unwrap();
     {
-        let stream = del_cudarc_sys::create_stream_in_current_context().unwrap();
+        let stream = del_cudarc::create_stream_in_current_context().unwrap();
         //
         let num_pnt = pnt2xyz.len() / 3;
-        use del_cudarc_sys::CuVec;
+        use del_cudarc::{CuVec, CuVecMut};
         let pnt2xyz_dev = CuVec::<f32>::from_slice(&pnt2xyz).unwrap();
         let pnt2rgb_dev = CuVec::<f32>::from_slice(&pnt2rgb).unwrap();
-        let pnt2pixxydepth_dev = CuVec::<f32>::with_capacity(num_pnt * 3).unwrap();
-        let pnt2pixrad_dev = CuVec::<f32>::with_capacity(num_pnt).unwrap();
+        let pnt2pixxydepth_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
+        let pnt2pixrad_dev = CuVecMut::<f32>::with_capacity(num_pnt).unwrap();
         let transform_world2ndc_dev = CuVec::from_slice(&transform_world2ndc).unwrap();
         del_splat_cudarc::splat_circle::project(
             stream,
@@ -128,7 +128,7 @@ fn main() -> anyhow::Result<()> {
         // --------------------------------------------------------
         {
             let pix2rgb_dev =
-                CuVec::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
+                CuVecMut::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
             let now = std::time::Instant::now();
             del_splat_cudarc::splat_circle::rasterize_with_tile(
                 stream,
@@ -190,9 +190,9 @@ fn main() -> anyhow::Result<()> {
                 img_data.flat(),
             )?;
         }
-        del_cudarc_sys::cuda_check!(cu::cuStreamDestroy_v2(stream)).unwrap();
+        del_cudarc::cuda_check!(cu::cuStreamDestroy_v2(stream)).unwrap();
     }
-    del_cudarc_sys::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
+    del_cudarc::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
     Ok(())
 }
 

@@ -110,10 +110,10 @@ impl Spot {
             del_msh_cpu::trimesh::tri2cumsumarea(&self.tri2vtx, self.vtx2xyz.as_flattened(), 3);
         let mut point2gauss = Vec::with_capacity(num_point * NDOF_GAUSS);
         for _ in 0..num_point {
-            let (i_tri, r0, r1) =
+            let point =
                 del_msh_cpu::trimesh::sample_uniformly(&cumsumarea, rng.random(), rng.random());
-            let tri = del_msh_cpu::trimesh3::to_tri3(&self.tri2vtx, &self.vtx2xyz, i_tri);
-            let p: [f32; 3] = tri.position_from_barycentric_coordinates(r0, r1);
+            let tri = del_msh_cpu::trimesh3::to_tri3(&self.tri2vtx, &self.vtx2xyz, point.i_tri);
+            let p: [f32; 3] = tri.position_from_barycentric_coordinates(point.bc[0], point.bc[1]);
             point2gauss.extend(p.map(|x| x + rng.random_range(-noise..noise)));
             point2gauss.extend([0.5f32, 0.5, 0.5, 0.5]); // color, opacity
             point2gauss.extend([scale; 3]);
