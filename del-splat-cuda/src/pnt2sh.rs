@@ -62,7 +62,7 @@ fn launch(
     assert_eq!(pnt2rgb.n, num_pnt * 3);
     let fnc = del_cudarc::cache_func::get_function_cached(
         "del_splat::pnt2sh",
-        del_splat_cuda_kernels::get("pnt2sh").unwrap(),
+        crate::kernels::get("pnt2sh").unwrap(),
         "to_rgb",
     )
     .unwrap();

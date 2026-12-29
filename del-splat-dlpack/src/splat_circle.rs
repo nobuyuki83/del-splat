@@ -52,36 +52,17 @@ pub fn splat_circle_project(
         }
         #[cfg(feature = "cuda")]
         dlpack::device_type_codes::GPU => {
-            use del_cudarc::{cu, cuda_check};
-            cuda_check!(cu::cuInit(0)).unwrap();
-            let stream = del_cudarc::stream_from_u64(stream_ptr);
-            let fnc = del_cudarc::cache_func::get_function_cached(
-                "del_splat::splat_circle",
-                del_splat_cuda_kernels::get("splat_circle").unwrap(),
-                "project",
+            use crate::cuda::{cuvec, cuvec_mut, stream};
+            del_splat_cuda::splat_circle::project(
+                stream(stream_ptr),
+                &cuvec(pnt2xyz),
+                &cuvec_mut(pnt2pixxyndcz),
+                &cuvec_mut(pnt2pixrad),
+                &cuvec(transform_world2ndc),
+                (img_shape.0 as u32, img_shape.1 as u32),
+                radius,
             )
             .unwrap();
-            let mut builder = del_cudarc::Builder::new(stream);
-            builder.arg_u32(num_pnt as u32);
-            builder.arg_data(&pnt2xyz.data);
-            builder.arg_data(&pnt2pixxyndcz.data);
-            builder.arg_data(&pnt2pixrad.data);
-            builder.arg_data(&transform_world2ndc.data);
-            builder.arg_u32(img_shape.0 as u32);
-            builder.arg_u32(img_shape.1 as u32);
-            builder.arg_f32(radius);
-            builder
-                .launch_kernel(
-                    fnc,
-                    del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(
-                        num_pnt as u32,
-                        fnc,
-                        0,
-                        0,
-                    )
-                    .unwrap(),
-                )
-                .unwrap();
         }
         _ => {
             todo!()

@@ -1,5 +1,4 @@
 //! same as `del-splat-cpu/tests/train_spot.rs`, but the gradient is computed on GPU
-#![cfg(feature = "cuda")]
 
 mod spot_cuda;
 use spot_cuda::spot;

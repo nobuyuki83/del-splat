@@ -19,7 +19,7 @@ pub fn project(
     let num_pnt = pnt2xyz.n / 3;
     let fnc = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
-        del_splat_cuda_kernels::get("splat_gauss").unwrap(),
+        crate::kernels::get("splat_gauss").unwrap(),
         "project",
     )
     .unwrap();
@@ -88,7 +88,7 @@ pub fn rasterize_with_tile(
     };
     let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
-        del_splat_cuda_kernels::get("splat_gauss").unwrap(),
+        crate::kernels::get("splat_gauss").unwrap(),
         "rasterize_with_tile",
     )
     .unwrap();
@@ -165,7 +165,7 @@ pub fn rasterize_with_tile_backward(
     };
     let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
-        del_splat_cuda_kernels::get("splat_gauss").unwrap(),
+        crate::kernels::get("splat_gauss").unwrap(),
         "rasterize_with_tile_backward",
     )
     .map_err(anyhow::Error::msg)?;
@@ -218,7 +218,7 @@ pub fn project_backward(
     }
     let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_gauss",
-        del_splat_cuda_kernels::get("splat_gauss").unwrap(),
+        crate::kernels::get("splat_gauss").unwrap(),
         "project_backward",
     )
     .map_err(anyhow::Error::msg)?;

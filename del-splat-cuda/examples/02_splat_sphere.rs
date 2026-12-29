@@ -1,4 +1,3 @@
-#[cfg(feature = "cuda")]
 fn main() -> anyhow::Result<()> {
     use del_cudarc::cu;
     // let path = "/Users/nobuyuki/project/juice_box1.ply";
@@ -44,7 +43,7 @@ fn main() -> anyhow::Result<()> {
         let pnt2pixxydepth_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
         let pnt2pixrad_dev = CuVecMut::<f32>::with_capacity(num_pnt).unwrap();
         let transform_world2ndc_dev = CuVec::from_slice(&transform_world2ndc).unwrap();
-        del_splat_cudarc::splat_circle::project(
+        del_splat_cuda::splat_circle::project(
             stream,
             &pnt2xyz_dev,
             &pnt2pixxydepth_dev,
@@ -108,13 +107,13 @@ fn main() -> anyhow::Result<()> {
                 },
         );
         let now = std::time::Instant::now();
-        let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_circle::tile2idx_idx2pnt(
+        let (tile2idx_dev, idx2pnt_dev) = del_splat_cuda::splat_circle::tile2idx_idx2pnt(
             stream,
             (tile_shape.0 as u32, tile_shape.1 as u32),
             TILE_SIZE as u32,
             &pnt2pixxydepth_dev,
             &pnt2pixrad_dev,
-            &mut del_splat_cudarc::tile_acceleration::Workspace::new(),
+            &mut del_splat_cuda::tile_acceleration::Workspace::new(),
         )?;
         println!("tile2idx_idx2pnt: {:.2?}", now.elapsed());
         del_splat_cpu::tile_acceleration::check_tile2pnt_circle(
@@ -130,7 +129,7 @@ fn main() -> anyhow::Result<()> {
             let pix2rgb_dev =
                 CuVecMut::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
             let now = std::time::Instant::now();
-            del_splat_cudarc::splat_circle::rasterize_with_tile(
+            del_splat_cuda::splat_circle::rasterize_with_tile(
                 stream,
                 (img_shape.0 as u32, img_shape.1 as u32),
                 &pix2rgb_dev,
@@ -195,6 +194,3 @@ fn main() -> anyhow::Result<()> {
     del_cudarc::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
     Ok(())
 }
-
-#[cfg(not(feature = "cuda"))]
-fn main() {}

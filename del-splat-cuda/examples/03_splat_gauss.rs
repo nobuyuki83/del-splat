@@ -1,7 +1,5 @@
-#[cfg(feature = "cuda")]
 use del_cudarc::{cu, CuVec, CuVecMut};
 
-#[cfg(feature = "cuda")]
 fn main() -> anyhow::Result<()> {
     let file_path = "asset/dog.ply";
     let pnt2gauss = del_splat_cpu::io_ply::read_3d_gauss_splat::<_>(file_path)?;
@@ -47,7 +45,7 @@ fn main() -> anyhow::Result<()> {
         let num_pnt = pnt2xyz.len() / 3;
         // view-dependent color
         let pnt2rgb_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
-        del_splat_cudarc::pnt2sh::to_rgb(
+        del_splat_cuda::pnt2sh::to_rgb(
             stream,
             &pnt2xyz_dev,
             &CuVec::<f32>::from_slice(&pnt2rgbdc).unwrap(),
@@ -61,7 +59,7 @@ fn main() -> anyhow::Result<()> {
         let pnt2pixxydepth_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
         let pnt2pixconvinv_dev = CuVecMut::<f32>::with_capacity(num_pnt * 3).unwrap();
         let pnt2pixaabb_dev = CuVecMut::<f32>::with_capacity(num_pnt * 4).unwrap();
-        del_splat_cudarc::splat_gauss::project(
+        del_splat_cuda::splat_gauss::project(
             stream,
             &pnt2xyz_dev,
             &pnt2scale_dev,
@@ -75,8 +73,8 @@ fn main() -> anyhow::Result<()> {
 
         let now = std::time::Instant::now();
         let tile_size = 16usize;
-        let mut workspace = del_splat_cudarc::tile_acceleration::Workspace::new();
-        let (_tile2idx_dev, _idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
+        let mut workspace = del_splat_cuda::tile_acceleration::Workspace::new();
+        let (_tile2idx_dev, _idx2pnt_dev) = del_splat_cuda::splat_gauss::tile2idx_idx2pnt(
             stream,
             (img_shape.0 as u32, img_shape.1 as u32),
             tile_size as u32,
@@ -89,7 +87,7 @@ fn main() -> anyhow::Result<()> {
             "   Elapsed rasterize on GPU with tile: {:.2?}",
             now.elapsed()
         );
-        let (tile2idx_dev, idx2pnt_dev) = del_splat_cudarc::splat_gauss::tile2idx_idx2pnt(
+        let (tile2idx_dev, idx2pnt_dev) = del_splat_cuda::splat_gauss::tile2idx_idx2pnt(
             stream,
             (img_shape.0 as u32, img_shape.1 as u32),
             tile_size as u32,
@@ -107,7 +105,7 @@ fn main() -> anyhow::Result<()> {
             let now = std::time::Instant::now();
             let pix2rgb_dev =
                 CuVecMut::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
-            del_splat_cudarc::splat_gauss::rasterize_with_tile(
+            del_splat_cuda::splat_gauss::rasterize_with_tile(
                 stream,
                 (img_shape.0 as u32, img_shape.1 as u32),
                 &pix2rgb_dev,
@@ -200,6 +198,3 @@ fn main() -> anyhow::Result<()> {
     del_cudarc::cuda_check!(cu::cuDevicePrimaryCtxRelease_v2(dev)).unwrap();
     Ok(())
 }
-
-#[cfg(not(feature = "cuda"))]
-fn main() {}

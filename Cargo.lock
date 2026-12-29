@@ -241,30 +241,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "del-splat-cuda-kernels"
-version = "0.1.0"
-dependencies = [
- "del-geo-cpp-headers",
- "walkdir",
-]
-
-[[package]]
-name = "del-splat-cudarc"
+name = "del-splat-cuda"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "arrayref",
- "del-canvas",
  "del-cudarc",
- "del-geo-core 0.1.44 (git+https://github.com/nobuyuki83/del-geo.git)",
- "del-msh-cpu",
+ "del-geo-cpp-headers",
  "del-splat-cpu",
- "del-splat-cuda-kernels",
- "itertools 0.14.0",
- "num-traits",
- "rand 0.9.5",
- "rand_chacha",
- "slice-of-array",
+ "walkdir",
 ]
 
 [[package]]
@@ -272,10 +256,9 @@ name = "del-splat-dlpack"
 version = "0.1.0"
 dependencies = [
  "arrayref",
- "del-cudarc",
  "del-dlpack",
  "del-splat-cpu",
- "del-splat-cuda-kernels",
+ "del-splat-cuda",
  "pyo3",
  "slice-of-array",
 ]

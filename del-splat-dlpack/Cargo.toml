@@ -9,8 +9,7 @@ crate-type = ["cdylib"]
 
 [features]
 cuda = [
-    "dep:del-cudarc",
-    "dep:del-splat-cuda-kernels",
+    "dep:del-splat-cuda",
     "del-dlpack/cuda"
 ]
 
@@ -20,13 +19,5 @@ arrayref.workspace = true
 slice-of-array.workspace = true
 del-dlpack.workspace = true
 del-splat-cpu.workspace = true
-del-splat-cuda-kernels = {workspace = true, optional=true}
-
-# local crates
-
-# for develop
-#del-cudarc = {path = "../../del-cudarc", optional = true}
-
-# for push
-del-cudarc = {git = "https://github.com/nobuyuki83/del-cudarc.git", optional = true}
+del-splat-cuda = {workspace = true, optional=true}
 

@@ -1,6 +1,6 @@
 //! Train 3D Gaussians to reproduce the images of a triangle mesh (Spot the cow by Keenan Crane).
 //! This is shared by `tests/train_spot.rs` and `examples/cpu_train_spot.rs`,
-//! and also by `del-splat-cudarc/tests/spot_cuda/mod.rs`
+//! and also by `del-splat-cuda/tests/spot_cuda/mod.rs`
 
 use del_splat_cpu::splat_gaussian2 as gs;
 use del_splat_cpu::splat_gaussian2::NDOF_GAUSS;

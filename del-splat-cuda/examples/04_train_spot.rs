@@ -2,13 +2,10 @@
 //! The settings are the same as `del-splat-cpu/examples/cpu_train_spot.rs`.
 //! The optimizer and the evaluation still run on CPU
 //!
-//! `cargo run --release -p del-splat-cudarc --features cuda --example 04_train_spot`
-#![cfg_attr(not(feature = "cuda"), allow(unused))]
+//! `cargo run --release --manifest-path del-splat-cuda/Cargo.toml --example 04_train_spot`
 
-#[cfg(feature = "cuda")]
 #[path = "../tests/spot_cuda/mod.rs"]
 mod spot_cuda;
-#[cfg(feature = "cuda")]
 use spot_cuda::spot;
 
 const IMG_SIZE: usize = 256;
@@ -16,7 +13,6 @@ const NUM_VIEW: usize = 100;
 const NUM_ITER: usize = 600;
 const NUM_VIEW_PER_ITER: usize = 8;
 
-#[cfg(feature = "cuda")]
 /// save the images of the unseen views. top: target, bottom: Gaussians
 fn save(point2gauss: &[f32], views: &[spot::View], path: &str) -> anyhow::Result<()> {
     let width = views.len() * IMG_SIZE;
@@ -33,10 +29,6 @@ fn save(point2gauss: &[f32], views: &[spot::View], path: &str) -> anyhow::Result
     del_canvas::write_png_from_float_image(path, (width, IMG_SIZE * 2), 3, &img)
 }
 
-#[cfg(not(feature = "cuda"))]
-fn main() {}
-
-#[cfg(feature = "cuda")]
 fn main() -> anyhow::Result<()> {
     use rand::{seq::IndexedRandom, SeedableRng};
     let cow = spot::Spot::load()?;

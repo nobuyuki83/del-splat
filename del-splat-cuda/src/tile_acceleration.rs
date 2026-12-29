@@ -75,7 +75,7 @@ pub(crate) fn tile2idx_idx2pnt(
                   arrays: &[u64],
                   params: &[u32]|
      -> anyhow::Result<()> {
-        let fatbin = del_splat_cuda_kernels::get(kernel.1).unwrap();
+        let fatbin = crate::kernels::get(kernel.1).unwrap();
         let fnc =
             del_cudarc::cache_func::get_function_cached(kernel.0, fatbin, name).map_err(msg)?;
         let mut builder = del_cudarc::Builder::new(stream);
