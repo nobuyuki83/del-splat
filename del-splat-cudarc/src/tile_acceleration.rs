@@ -1,9 +1,9 @@
 //! list of the splats for each tile, sorted by the depth
 
-use del_cudarc::{cu::CUstream, sort_by_key_cub, CuVec};
+use del_cudarc::{cu::CUstream, sort_by_key_cub, CuVec, CuVecMut};
 
 /// device memory that grows when necessary
-struct Buffer<T>(Option<CuVec<T>>);
+struct Buffer<T>(Option<CuVecMut<T>>);
 
 impl<T> Default for Buffer<T> {
     fn default() -> Self {
@@ -13,12 +13,12 @@ impl<T> Default for Buffer<T> {
 
 impl<T> Buffer<T> {
     /// The returned array refers to the memory of this buffer. The values are not initialized.
-    fn view(&mut self, n: usize) -> anyhow::Result<CuVec<T>> {
+    fn view(&mut self, n: usize) -> anyhow::Result<CuVecMut<T>> {
         if self.0.as_ref().is_none_or(|a| a.n < n) {
             self.0 = None; // free the old memory first
-            self.0 = Some(CuVec::with_capacity(n).map_err(anyhow::Error::msg)?);
+            self.0 = Some(CuVecMut::with_capacity(n).map_err(anyhow::Error::msg)?);
         }
-        Ok(CuVec::from_dptr(self.0.as_ref().unwrap().dptr, n))
+        Ok(CuVecMut::from_dptr(self.0.as_ref().unwrap().dptr, n))
     }
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn tile2idx_idx2pnt(
     tile_shape: (u32, u32),
     tile_size: u32,
     ws: &mut Workspace,
-) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
+) -> anyhow::Result<(CuVecMut<u32>, CuVecMut<u32>)> {
     use del_cudarc::cumsum::exclusive_scan;
     let msg = anyhow::Error::msg::<String>;
     let num_pnt = pnt2pixxydepth.n / 3;
@@ -106,7 +106,7 @@ pub(crate) fn tile2idx_idx2pnt(
         &[&shape[..], &[tile2cnt.dptr, pnt2cnt.dptr]].concat(),
         &tile_params,
     )?;
-    let tile2idx = CuVec::<u32>::with_capacity(num_tile + 1).map_err(msg)?;
+    let tile2idx = CuVecMut::<u32>::with_capacity(num_tile + 1).map_err(msg)?;
     exclusive_scan(stream, &tile2cnt, &tile2idx);
     // list the points on the image
     let kernel_tile = ("del_splat::tile_acceleration", "tile_acceleration");
@@ -124,7 +124,7 @@ pub(crate) fn tile2idx_idx2pnt(
     let num_vis = pnt2vis.last().map_err(msg)? as usize;
     if num_vis == 0 {
         // A device array of the size zero cannot be allocated
-        return Ok((tile2idx, CuVec::new(0, 0, false)));
+        return Ok((tile2idx, CuVecMut::new(0, 0, false)));
     }
     let vis2pnt = ws.vis2pnt.view(num_vis)?;
     let vis2key = ws.vis2key.view(num_vis)?;
@@ -158,7 +158,7 @@ pub(crate) fn tile2idx_idx2pnt(
     ord2cnt.set_zeros(stream).map_err(msg)?; // the last element should be zero
     del_cudarc::array1d::permute(
         stream,
-        &CuVec::from_dptr(ord2cnt.dptr, num_vis),
+        &CuVecMut::from_dptr(ord2cnt.dptr, num_vis),
         &ord2pnt,
         &pnt2cnt,
     );
@@ -180,7 +180,7 @@ pub(crate) fn tile2idx_idx2pnt(
         &tile_params,
     )?;
     // sort the pairs by the tile
-    let idx2pnt_sorted = CuVec::<u32>::with_capacity(num_idx).map_err(msg)?;
+    let idx2pnt_sorted = CuVecMut::<u32>::with_capacity(num_idx).map_err(msg)?;
     let num_bit = usize::BITS - (num_tile - 1).leading_zeros();
     sort_by_key_cub::sort_by_key_u32_u32(
         stream,

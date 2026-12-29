@@ -1,7 +1,7 @@
 // ---------------------------------
 // below: global funcs
 
-use del_cudarc::{cu::CUstream, CuVec};
+use del_cudarc::{cu::CUstream, CuVec, CuVecMut};
 
 /// project 3D Gaussians to 2D Gaussians on the image
 #[allow(clippy::too_many_arguments)]
@@ -10,9 +10,9 @@ pub fn project(
     pnt2xyz: &CuVec<f32>,
     pnt2scale: &CuVec<f32>,
     pnt2quat: &CuVec<f32>,
-    pnt2pixxydepth: &CuVec<f32>,
-    pnt2pixconvinv: &CuVec<f32>,
-    pnt2pixaabb: &CuVec<f32>,
+    pnt2pixxydepth: &CuVecMut<f32>,
+    pnt2pixconvinv: &CuVecMut<f32>,
+    pnt2pixaabb: &CuVecMut<f32>,
     transform_world2ndc: &CuVec<f32>,
     img_shape: (u32, u32),
 ) -> anyhow::Result<()> {
@@ -60,7 +60,7 @@ pub fn project(
 pub fn rasterize_with_tile(
     stream: CUstream,
     img_shape: (u32, u32),
-    pix2rgb_dev: &CuVec<f32>,
+    pix2rgb_dev: &CuVecMut<f32>,
     pnt2pixxydepth_dev: &CuVec<f32>,
     pnt2pixconvinv_dev: &CuVec<f32>,
     pnt2opacity_dev: &CuVec<f32>,
@@ -137,10 +137,10 @@ pub fn rasterize_with_tile_backward(
     tile_size: u32,
     tile2idx: &CuVec<u32>,
     idx2pnt: &CuVec<u32>,
-    dw_pnt2pixxy: &CuVec<f32>,
-    dw_pnt2pixconvinv: &CuVec<f32>,
-    dw_pnt2opacity: &CuVec<f32>,
-    dw_pnt2rgb: &CuVec<f32>,
+    dw_pnt2pixxy: &CuVecMut<f32>,
+    dw_pnt2pixconvinv: &CuVecMut<f32>,
+    dw_pnt2opacity: &CuVecMut<f32>,
+    dw_pnt2rgb: &CuVecMut<f32>,
 ) -> anyhow::Result<()> {
     anyhow::ensure!(
         (1..=32).contains(&tile_size),
@@ -207,9 +207,9 @@ pub fn project_backward(
     img_shape: (u32, u32),
     dw_pnt2pixxy: &CuVec<f32>,
     dw_pnt2pixconvinv: &CuVec<f32>,
-    dw_pnt2xyz: &CuVec<f32>,
-    dw_pnt2scale: &CuVec<f32>,
-    dw_pnt2rot: &CuVec<f32>,
+    dw_pnt2xyz: &CuVecMut<f32>,
+    dw_pnt2scale: &CuVecMut<f32>,
+    dw_pnt2rot: &CuVecMut<f32>,
 ) -> anyhow::Result<()> {
     let num_pnt = pnt2xyz.n / 3;
     assert_eq!(dw_pnt2pixxy.n, num_pnt * 2);
@@ -255,7 +255,7 @@ pub fn tile2idx_idx2pnt(
     pnt2pixxydepth: &CuVec<f32>,
     pnt2pixaabb: &CuVec<f32>,
     workspace: &mut crate::tile_acceleration::Workspace,
-) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
+) -> anyhow::Result<(CuVecMut<u32>, CuVecMut<u32>)> {
     crate::tile_acceleration::tile2idx_idx2pnt(
         stream,
         ("del_splat::splat_gauss", "splat_gauss"),

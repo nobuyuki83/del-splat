@@ -34,9 +34,9 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "bitflags"
-version = "2.13.2"
+version = "2.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 
 [[package]]
 name = "bytemuck"
@@ -162,7 +162,7 @@ dependencies = [
 [[package]]
 name = "del-cudarc"
 version = "0.2.0"
-source = "git+https://github.com/nobuyuki83/del-cudarc.git#6b78b6ff245537477a27cfa94dedaa0a7dc6e9fb"
+source = "git+https://github.com/nobuyuki83/del-cudarc.git#85bff2dd3b54fc9893f13b6d1d378a1d37212cb4"
 dependencies = [
  "cudarc",
  "dashmap",
@@ -211,7 +211,7 @@ source = "git+https://github.com/nobuyuki83/del-geo.git#293d9f9625bbd4e94416bc8d
 [[package]]
 name = "del-msh-cpu"
 version = "0.1.54"
-source = "git+https://github.com/nobuyuki83/del-msh.git#3b14965ecc48e7c65dcb62079ca514ecb88655be"
+source = "git+https://github.com/nobuyuki83/del-msh.git#f463324075b18eb54927780b9691e79c9b03ad40"
 dependencies = [
  "anyhow",
  "arrayref",

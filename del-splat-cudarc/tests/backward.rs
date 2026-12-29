@@ -1,7 +1,7 @@
 //! check the gradient of the CUDA implementation
 #![cfg(feature = "cuda")]
 
-use del_cudarc::{cu::CUstream, CuVec};
+use del_cudarc::{cu::CUstream, CuVec, CuVecMut};
 use del_splat_cpu::splat_gaussian2 as cpu;
 use del_splat_cpu::splat_gaussian2::{NDOF_GAUSS, NDOF_SPLAT};
 use del_splat_cudarc::{splat_gauss, tile_acceleration::Workspace};
@@ -18,6 +18,11 @@ fn stream() -> CUstream {
 
 fn dev(v: &[f32]) -> CuVec<f32> {
     CuVec::from_slice(v).unwrap()
+}
+
+/// array of `n` values that can be written
+fn dev_mut(n: usize, init: f32) -> CuVecMut<f32> {
+    CuVecMut::from_slice(&vec![init; n]).unwrap()
 }
 
 /// take the columns of the array whose row has `ndof` values
@@ -93,9 +98,9 @@ fn backward(
         &mut Workspace::new(),
     )
     .unwrap();
-    let (dw_xy, dw_covinv) = (dev(&vec![0.; n * 2]), dev(&vec![0.; n * 3]));
+    let (dw_xy, dw_covinv) = (dev_mut(n * 2, 0.), dev_mut(n * 3, 0.));
     let [dw_opacity, dw_rgb, dw_xyz, dw_scale, dw_rot] =
-        [1, 3, 3, 3, 3].map(|k| dev(&vec![init; n * k]));
+        [1, 3, 3, 3, 3].map(|k| dev_mut(n * k, init));
     splat_gauss::rasterize_with_tile_backward(
         stream,
         IMG_SHAPE_U32,
@@ -219,7 +224,7 @@ fn gradient_matches_cpu() {
 /// projection and rasterization on GPU
 fn render(stream: CUstream, gauss: &[f32], mvp: &[f32; 16]) -> (Vec<f32>, Vec<f32>) {
     let n = gauss.len() / NDOF_GAUSS;
-    let [xyndcz, covinv, aabb] = [3, 3, 4].map(|k| CuVec::<f32>::with_capacity(n * k).unwrap());
+    let [xyndcz, covinv, aabb] = [3, 3, 4].map(|k| CuVecMut::<f32>::with_capacity(n * k).unwrap());
     splat_gauss::project(
         stream,
         &dev(&columns(gauss, NDOF_GAUSS, 0..3)),
@@ -241,7 +246,7 @@ fn render(stream: CUstream, gauss: &[f32], mvp: &[f32; 16]) -> (Vec<f32>, Vec<f3
         &mut Workspace::new(),
     )
     .unwrap();
-    let pix2rgb = dev(&vec![0.; IMG_SHAPE.0 * IMG_SHAPE.1 * 3]);
+    let pix2rgb = dev_mut(IMG_SHAPE.0 * IMG_SHAPE.1 * 3, 0.);
     splat_gauss::rasterize_with_tile(
         stream,
         IMG_SHAPE_U32,

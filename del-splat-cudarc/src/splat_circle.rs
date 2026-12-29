@@ -1,4 +1,4 @@
-use del_cudarc::{cu, cu::CUstream, CuVec};
+use del_cudarc::{cu, cu::CUstream, CuVec, CuVecMut};
 
 /// list of the points for each tile, sorted from back to front
 ///
@@ -13,7 +13,7 @@ pub fn tile2idx_idx2pnt(
     pnt2pixxydepth: &CuVec<f32>,
     pnt2pixrad: &CuVec<f32>,
     workspace: &mut crate::tile_acceleration::Workspace,
-) -> anyhow::Result<(CuVec<u32>, CuVec<u32>)> {
+) -> anyhow::Result<(CuVecMut<u32>, CuVecMut<u32>)> {
     crate::tile_acceleration::tile2idx_idx2pnt(
         stream,
         ("del_splat::splat_circle", "splat_circle"),
@@ -29,8 +29,8 @@ pub fn tile2idx_idx2pnt(
 pub fn project(
     stream: cu::CUstream,
     pnt2xyz: &CuVec<f32>,
-    pnt2pixxydepth: &CuVec<f32>,
-    pnt2pixrad: &CuVec<f32>,
+    pnt2pixxydepth: &CuVecMut<f32>,
+    pnt2pixrad: &CuVecMut<f32>,
     transform_world2ndc: &CuVec<f32>,
     img_shape: (u32, u32),
     radius: f32,
@@ -75,7 +75,7 @@ pub fn project(
 pub fn rasterize_with_tile(
     stream: CUstream,
     img_shape: (u32, u32),
-    pix2rgb_dev: &CuVec<f32>,
+    pix2rgb_dev: &CuVecMut<f32>,
     pnt2pixxydepth_dev: &CuVec<f32>,
     pnt2pixrad_dev: &CuVec<f32>,
     pnt2rgb: &CuVec<f32>,

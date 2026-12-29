@@ -1,4 +1,4 @@
-use del_cudarc::{cu::CUstream, CuVec};
+use del_cudarc::{cu::CUstream, CuVec, CuVecMut};
 
 /// Compute the color of the points seen from the camera using the spherical harmonics.
 /// See `del_splat_cpu::pnt2sh::to_rgb` for the arguments
@@ -9,7 +9,7 @@ pub fn to_rgb(
     pnt2sh: &CuVec<f32>,
     degree: u32,
     cam_pos: &[f32; 3],
-    pnt2rgb: &CuVec<f32>,
+    pnt2rgb: &CuVecMut<f32>,
 ) -> anyhow::Result<()> {
     launch(
         stream, pnt2xyz, pnt2rgbdc, pnt2sh, degree, cam_pos, None, pnt2rgb,
@@ -29,7 +29,7 @@ pub fn to_rgb_visible(
     cam_pos: &[f32; 3],
     pnt2pixaabb: &CuVec<f32>,
     img_shape: (u32, u32),
-    pnt2rgb: &CuVec<f32>,
+    pnt2rgb: &CuVecMut<f32>,
 ) -> anyhow::Result<()> {
     assert_eq!(pnt2pixaabb.n, pnt2xyz.n / 3 * 4);
     launch(
@@ -53,7 +53,7 @@ fn launch(
     degree: u32,
     cam_pos: &[f32; 3],
     visible: Option<(&CuVec<f32>, (u32, u32))>,
-    pnt2rgb: &CuVec<f32>,
+    pnt2rgb: &CuVecMut<f32>,
 ) -> anyhow::Result<()> {
     let num_pnt = pnt2xyz.n / 3;
     assert!(degree <= 3, "SH degree should be 0, 1, 2 or 3");
