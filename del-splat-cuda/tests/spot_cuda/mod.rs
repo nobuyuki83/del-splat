@@ -7,7 +7,7 @@ pub mod spot;
 
 use del_cudarc::{cu::CUstream, CuVec, CuVecMut};
 use del_splat_cpu::splat_gaussian2::NDOF_GAUSS;
-use del_splat_cudarc::{splat_gauss, tile_acceleration::Workspace};
+use del_splat_cuda::{splat_gauss, tile_acceleration::Workspace};
 
 const TILE_SIZE: u32 = 16;
 

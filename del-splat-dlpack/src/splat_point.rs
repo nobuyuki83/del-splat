@@ -107,39 +107,17 @@ pub fn splat_point_rasterize_zbuffer(
         }
         #[cfg(feature = "cuda")]
         dlpack::device_type_codes::GPU => {
-            use del_cudarc::{cu, cuda_check};
-            cuda_check!(cu::cuInit(0)).unwrap();
-            let stream = del_cudarc::stream_from_u64(stream_ptr);
-            // 1st pass resolves the nearest depth, 2nd pass writes the color of the nearest point
-            for func_name in ["rasterize_zbuffer_depth", "rasterize_zbuffer_color"] {
-                let func = del_cudarc::cache_func::get_function_cached(
-                    "del_splat::splat_point",
-                    del_splat_cuda_kernels::get("splat_point").unwrap(),
-                    func_name,
-                )
-                .unwrap();
-                let mut builder = del_cudarc::Builder::new(stream);
-                builder.arg_u32(num_pnt as u32);
-                builder.arg_data(&pnt2pixxyndcz.data);
-                builder.arg_data(&pnt2rgb.data);
-                builder.arg_data(&pix2unitdepth.data);
-                builder.arg_data(&pix2color.data);
-                builder.arg_u32(img_width as u32);
-                builder.arg_u32(img_height as u32);
-                builder.arg_u32(num_channel as u32);
-                builder
-                    .launch_kernel(
-                        func,
-                        del_cudarc::LaunchConfig::from_num_thread_for_max_occupancy(
-                            num_pnt as u32,
-                            func,
-                            0,
-                            0,
-                        )
-                        .unwrap(),
-                    )
-                    .unwrap();
-            }
+            use crate::cuda::{cuvec, cuvec_mut, stream};
+            del_splat_cuda::splat_point::rasterize_zbuffer(
+                stream(stream_ptr),
+                &cuvec(pnt2pixxyndcz),
+                &cuvec(pnt2rgb),
+                &cuvec_mut(pix2unitdepth),
+                &cuvec_mut(pix2color),
+                (img_width as u32, img_height as u32),
+                num_channel as u32,
+            )
+            .unwrap();
         }
         _ => {
             todo!()

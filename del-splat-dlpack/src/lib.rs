@@ -1,5 +1,7 @@
 use pyo3::{types::PyModule, Bound, PyResult, Python};
 
+#[cfg(feature = "cuda")]
+mod cuda;
 mod points;
 mod splat_circle;
 mod splat_point;

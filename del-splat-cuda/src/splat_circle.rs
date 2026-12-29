@@ -37,7 +37,7 @@ pub fn project(
 ) -> anyhow::Result<()> {
     let func = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_circle",
-        del_splat_cuda_kernels::get("splat_circle").unwrap(),
+        crate::kernels::get("splat_circle").unwrap(),
         "project",
     )
     .unwrap();
@@ -105,7 +105,7 @@ pub fn rasterize_with_tile(
     };
     let fnc = del_cudarc::cache_func::get_function_cached(
         "del_splat::splat_circle",
-        del_splat_cuda_kernels::get("splat_circle").unwrap(),
+        crate::kernels::get("splat_circle").unwrap(),
         "rasterize_with_tile",
     )
     .unwrap();

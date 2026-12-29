@@ -1,0 +1,51 @@
+[package]
+name = "del-splat-cuda"
+description = "CUDA implementation of the splatting in del-splat"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+build = "build.rs"
+
+include = ["src/**", "cuda/**", "build.rs"]
+
+# This crate is outside the workspace because it always needs CUDA
+
+[dependencies]
+anyhow = "1.0.94"
+del-splat-cpu = { path = "../del-splat-cpu" }
+
+# for develop
+# del-cudarc = { path = "../../del-cudarc" }
+
+# for push
+# This must be the same source as the one in "del-dlpack" so that the CUDA types and the module cache are shared
+del-cudarc = { git = "https://github.com/nobuyuki83/del-cudarc.git" }
+
+[dev-dependencies]
+arrayref = "0.3.9"
+itertools = "0.14.0"
+rand = "0.9.0"
+rand_chacha = "0.9.0"
+slice-of-array = "0.3.2"
+
+# for develop
+# del-geo-core = { path = "../../del-geo/del-geo-core" }
+# del-msh-cpu = { path = "../../del-msh/del-msh-cpu" }
+# del-canvas = { path = "../../del-canvas" }
+
+# for push
+del-geo-core = { git = "https://github.com/nobuyuki83/del-geo.git" }
+del-msh-cpu = { git = "https://github.com/nobuyuki83/del-msh.git" }
+del-canvas = { git = "https://github.com/nobuyuki83/del-canvas.git" }
+
+[build-dependencies]
+walkdir = "2.5.0"
+
+# for develop
+# del-geo-cpp-headers = { path = "../../del-geo/del-geo-cpp-headers" }
+
+# for push
+del-geo-cpp-headers = { git = "https://github.com/nobuyuki83/del-geo.git" }
+
+# for deploy
+# del-geo-cpp-headers = "=0.1.33"

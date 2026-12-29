@@ -1,10 +1,9 @@
 //! check the gradient of the CUDA implementation
-#![cfg(feature = "cuda")]
 
 use del_cudarc::{cu::CUstream, CuVec, CuVecMut};
 use del_splat_cpu::splat_gaussian2 as cpu;
 use del_splat_cpu::splat_gaussian2::{NDOF_GAUSS, NDOF_SPLAT};
-use del_splat_cudarc::{splat_gauss, tile_acceleration::Workspace};
+use del_splat_cuda::{splat_gauss, tile_acceleration::Workspace};
 use rand::{Rng, SeedableRng};
 
 /// multiple of all the tile sizes in the tests, because the CPU code needs it
