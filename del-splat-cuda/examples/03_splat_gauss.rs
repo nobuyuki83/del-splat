@@ -1,6 +1,19 @@
 use del_cudarc::{cu, CuVec, CuVecMut};
 
+/// number of the samples to average for each pixel, if it is not in the command line
+const NUM_SAMPLE_DEFAULT: u32 = 16;
+
+/// The argument is the number of the samples of the stochastic rendering, e.g.,
+/// `cargo run --release --manifest-path del-splat-cuda/Cargo.toml --example 03_splat_gauss -- 64`
 fn main() -> anyhow::Result<()> {
+    let num_sample = match std::env::args().nth(1) {
+        Some(arg) => arg
+            .parse::<u32>()
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or_else(|| anyhow::anyhow!("not a positive number of samples: {arg}"))?,
+        None => NUM_SAMPLE_DEFAULT,
+    };
     let file_path = "asset/dog.ply";
     let pnt2gauss = del_splat_cpu::io_ply::read_3d_gauss_splat::<_>(file_path)?;
     let pnt2xyz = pnt2gauss.0;
@@ -127,6 +140,41 @@ fn main() -> anyhow::Result<()> {
                 img_shape,
                 3,
                 &pix2rgb,
+            )?;
+
+            // stochastic rendering without sorting and tiles
+            let now = std::time::Instant::now();
+            let pix2rgb_dev =
+                CuVecMut::<f32>::alloc_zeros(img_shape.0 * img_shape.1 * 3, stream).unwrap();
+            del_splat_cuda::splat_gauss_stochastic::rasterize(
+                stream,
+                (img_shape.0 as u32, img_shape.1 as u32),
+                &pix2rgb_dev,
+                &pnt2pixxydepth_dev,
+                &pnt2pixconvinv_dev,
+                &pnt2pixaabb_dev,
+                &pnt2opacity_dev,
+                &pnt2rgb_dev,
+                num_sample,
+                0,
+            )?;
+            let elapsed = now.elapsed();
+            let pix2rgb_stochastic = pix2rgb_dev.copy_to_host().unwrap();
+            let mse = pix2rgb
+                .iter()
+                .zip(&pix2rgb_stochastic)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f32>()
+                / pix2rgb.len() as f32;
+            println!(
+                "   Elapsed stochastic rasterize on GPU with {num_sample} samples: {elapsed:.2?}, PSNR to the sorted one: {:.2} dB",
+                -10f32 * mse.log10()
+            );
+            del_canvas::write_png_from_float_image(
+                "target/del_canvas_cuda__03_splat_gauss__stochastic.png",
+                img_shape,
+                3,
+                &pix2rgb_stochastic,
             )?;
         }
 

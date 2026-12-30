@@ -9,5 +9,6 @@ pub mod kernels;
 pub mod pnt2sh;
 pub mod splat_circle;
 pub mod splat_gauss;
+pub mod splat_gauss_stochastic;
 pub mod splat_point;
 pub mod tile_acceleration;
