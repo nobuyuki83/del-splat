@@ -192,7 +192,55 @@ fn check_gauss(s: &Scene) -> Vec<f32> {
         // the GPU code stops when the accumulated alpha is over 0.999
         assert_close(&pix2rgb, &expected, 0., 2.0e-3, "pix2rgb");
     }
+    check_gauss_stochastic(stream, s, &xyndcz_dev, &covinv_dev, &aabb_dev, &expected);
     aabb
+}
+
+/// The average of the stochastic rasterization should converge to the `expected` image of the sorted one
+fn check_gauss_stochastic(
+    stream: del_cudarc::cu::CUstream,
+    s: &Scene,
+    xyndcz: &CuVec<f32>,
+    covinv: &CuVec<f32>,
+    aabb: &CuVec<f32>,
+    expected: &[f32],
+) {
+    let opacity = CuVec::from_slice(&s.opacity).unwrap();
+    let rgb = CuVec::from_slice(&s.rgb).unwrap();
+    let render = |num_sample: u32, seed: u32| -> Vec<f32> {
+        let pix2rgb = CuVecMut::from_slice(&vec![0.25f32; expected.len()]).unwrap();
+        del_splat_cuda::splat_gauss_stochastic::rasterize(
+            stream,
+            IMG_SHAPE_U32,
+            &pix2rgb,
+            xyndcz,
+            covinv,
+            aabb,
+            &opacity,
+            &rgb,
+            num_sample,
+            seed,
+        )
+        .unwrap();
+        // the color is added to the initial value
+        let pix2rgb = pix2rgb.copy_to_host().unwrap();
+        pix2rgb.iter().map(|v| v - 0.25).collect()
+    };
+    let diff = |img: &[f32]| -> (f32, f32) {
+        let n = img.len() as f32;
+        let d = img.iter().zip(expected).map(|(a, b)| a - b);
+        let mean = d.clone().sum::<f32>() / n;
+        (mean, d.map(|v| v * v).sum::<f32>() / n)
+    };
+    let (_, mse16) = diff(&render(16, 0));
+    let (mean, mse1024) = diff(&render(1024, 0));
+    // the error of the independent samples is inversely proportional to their number
+    let ratio = mse16 / mse1024;
+    assert!((50f32..80f32).contains(&ratio), "{mse16} / {mse1024}");
+    assert!(mean.abs() < 1.0e-3, "bias: {mean}");
+    // the result depends only on the seed
+    assert_eq!(render(2, 0), render(2, 0));
+    assert_ne!(render(2, 0), render(2, 1));
 }
 
 #[test]

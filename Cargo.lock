@@ -194,7 +194,7 @@ dependencies = [
 [[package]]
 name = "del-geo-core"
 version = "0.1.44"
-source = "git+https://github.com/nobuyuki83/del-geo.git#293d9f9625bbd4e94416bc8dcdd5844e98cdc3fa"
+source = "git+https://github.com/nobuyuki83/del-geo.git#8489b0af8c6cbf38cf851e2b1c0fb0733acbca82"
 dependencies = [
  "itertools 0.15.0",
  "num-complex",
@@ -206,12 +206,12 @@ dependencies = [
 [[package]]
 name = "del-geo-cpp-headers"
 version = "0.1.44"
-source = "git+https://github.com/nobuyuki83/del-geo.git#293d9f9625bbd4e94416bc8dcdd5844e98cdc3fa"
+source = "git+https://github.com/nobuyuki83/del-geo.git#8489b0af8c6cbf38cf851e2b1c0fb0733acbca82"
 
 [[package]]
 name = "del-msh-cpu"
 version = "0.1.54"
-source = "git+https://github.com/nobuyuki83/del-msh.git#f463324075b18eb54927780b9691e79c9b03ad40"
+source = "git+https://github.com/nobuyuki83/del-msh.git#3c678bfbb80941400a0d1d621695ec6064ce643a"
 dependencies = [
  "anyhow",
  "arrayref",
