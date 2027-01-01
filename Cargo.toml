@@ -1,7 +1,8 @@
 [workspace]
 members = [
     "del-splat-cpu",
-    "del-splat-dlpack"
+    "del-splat-dlpack",
+    "del-splat-metal"
 ]
 exclude = [
     "del-splat-cuda"

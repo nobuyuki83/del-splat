@@ -39,7 +39,7 @@ pub struct Spot {
 impl Spot {
     pub fn load() -> anyhow::Result<Self> {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../asset/spot/");
-        let mut obj = del_msh_cpu::io_wavefront_obj::WavefrontObj::<usize, f32>::new();
+        let mut obj = del_msh_cpu::io::wavefront_obj::WavefrontObj::<usize, f32>::new();
         obj.load(dir.to_string() + "spot_triangulated.obj")?;
         let (tri2vtx, vtx2xyz, vtx2uv) = obj.unified_xyz_uv_as_trimesh();
         let node2tri_btree = del_msh_cpu::bvhnodes_morton::from_triangle_mesh(&tri2vtx, &vtx2xyz);
