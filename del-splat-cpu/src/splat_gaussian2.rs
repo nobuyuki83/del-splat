@@ -231,45 +231,58 @@ impl<'a> Gauss<'a> {
         d_sigma2inv
     }
 
-    /// Derivative of the logarithm of the 2D Gaussian with respect to the 3D position `p`
+    /// Gradient with respect to the 3D position, given the gradient with respect to the 2D Gaussian
     /// * `sigma2inv` - inverse of the 2D covariance `S2 = J * S3 * J^T`
-    /// * `d` - vector from the center of the 2D Gaussian to the pixel
+    /// * `dw_pos_pix` - gradient with respect to the center of the 2D Gaussian
+    /// * `dw_sigma2inv` - gradient with respect to `sigma2inv`
     ///
-    /// `log(weight) = -0.5 * d^T * S2^-1 * d` depends on the position in two ways.
-    /// Let `v = S2^-1 * d`, `u = J^T * v`, and `w = S3 * u`:
-    /// 1. the center moves: `-dd/dp = J`, which gives `u`
-    /// 2. the Jacobian `J` of the perspective projection changes, thus `S2` changes: `v^T * dJ * w`.
-    ///    The i-th row of `J` satisfies `dJ_i[dp] * w = -e * ((J_i*w) * (c*dp) + (c*w) * (J_i*dp))`,
+    /// The 2D Gaussian depends on the position in two ways.
+    /// 1. the center moves by `J * dp`
+    /// 2. the Jacobian `J` of the perspective projection changes, thus `S2` changes.
+    ///    The i-th row of `J` changes as `dJ_i = -e * ((J_i * dp) * c + (c * dp) * J_i)`,
     ///    where `c` is the last row of `mvp` and `e` is the inverse of the homogeneous coordinate.
-    ///    This gives `-e * ((u*w) * c + (c*w) * u)`
-    fn dw_log_weight_dpos(
+    ///
+    /// Let `G` be the symmetric matrix of `dw_sigma2inv`. The change of the loss by `S2` is
+    /// `tr(G * dS2^-1) = tr(H * dS2)`, where `H = -S2^-1 * G * S2^-1`.
+    /// With `L = S3 * J^T * H`, this gives `-2e * (J^T * (L^T * c) + tr(L * J) * c)`
+    fn dw_pos(
         &self,
         mvp: &[f32; 16],
         img_shape: &(usize, usize),
         sigma2inv: &[f32; 3],
-        d: &[f32; 2],
+        dw_pos_pix: &[f32; 2],
+        dw_sigma2inv: &[f32; 3],
     ) -> [f32; 3] {
         use del_geo_core::{mat2_sym, mat3_col_major, quaternion, vec3};
         let j = self.world2pix(mvp, img_shape);
-        let v = mat2_sym::mult_vec(sigma2inv, d);
-        let u = [
-            j[0] * v[0] + j[1] * v[1],
-            j[2] * v[0] + j[3] * v[1],
-            j[4] * v[0] + j[5] * v[1],
-        ];
-        let w = {
+        // rows of J
+        let j = [[j[0], j[2], j[4]], [j[1], j[3], j[5]]];
+        // columns of H
+        let h: [[f32; 2]; 2] = {
+            let g = [dw_sigma2inv[0], 0.5 * dw_sigma2inv[1], dw_sigma2inv[2]];
+            [[-1f32, 0.], [0., -1.]].map(|e| {
+                let pe = mat2_sym::mult_vec(sigma2inv, &e);
+                mat2_sym::mult_vec(sigma2inv, &mat2_sym::mult_vec(&g, &pe))
+            })
+        };
+        // columns of L
+        let l: [[f32; 3]; 2] = {
             // S3 = R * diag(scale^2) * R^T
             let r = quaternion::to_mat3_col_major(self.quaternion());
             let scale = self.diagonal();
-            let rtu: [f32; 3] =
-                std::array::from_fn(|i| vec3::dot(&[r[i * 3], r[i * 3 + 1], r[i * 3 + 2]], &u));
-            mat3_col_major::mult_vec(&r, &std::array::from_fn(|i| scale[i] * scale[i] * rtu[i]))
+            h.map(|h| {
+                let u: [f32; 3] = std::array::from_fn(|i| j[0][i] * h[0] + j[1][i] * h[1]);
+                let rtu: [f32; 3] =
+                    std::array::from_fn(|i| vec3::dot(&[r[i * 3], r[i * 3 + 1], r[i * 3 + 2]], &u));
+                mat3_col_major::mult_vec(&r, &std::array::from_fn(|i| scale[i] * scale[i] * rtu[i]))
+            })
         };
         let c = [mvp[3], mvp[7], mvp[11]];
         let e = 1f32 / (vec3::dot(&c, self.pos_world()) + mvp[15]);
-        let coeff_u = 1f32 - e * vec3::dot(&c, &w);
-        let coeff_c = -e * vec3::dot(&u, &w);
-        std::array::from_fn(|i| coeff_u * u[i] + coeff_c * c[i])
+        let coeff_j: [f32; 2] =
+            std::array::from_fn(|i| dw_pos_pix[i] - 2. * e * vec3::dot(&c, &l[i]));
+        let coeff_c = -2. * e * (vec3::dot(&l[0], &j[0]) + vec3::dot(&l[1], &j[1]));
+        std::array::from_fn(|i| coeff_j[0] * j[0][i] + coeff_j[1] * j[1][i] + coeff_c * c[i])
     }
 }
 
@@ -413,6 +426,82 @@ pub fn diff_point2gauss_with_cutoff(
     dw_pix2rgb: &[f32],
     cutoff: Cutoff,
 ) -> Vec<f32> {
+    let mut dw_point2splat = vec![0f32; point2splat.len()];
+    let mut dw_point2gauss = vec![0f32; point2gauss.len()];
+    rasterize_backward_with_cutoff(
+        point2gauss,
+        point2splat,
+        tile2idx,
+        idx2point,
+        img_shape,
+        tile_size,
+        dw_pix2rgb,
+        &mut dw_point2splat,
+        &mut dw_point2gauss,
+        cutoff,
+    );
+    project_backward(
+        point2gauss,
+        point2splat,
+        mvp,
+        img_shape,
+        &dw_point2splat,
+        &mut dw_point2gauss,
+    );
+    dw_point2gauss
+}
+
+/// gradient of the loss with respect to the input of [`rasterize`]
+///
+/// The gradients are **added** to `dw_point2splat` and `dw_point2gauss`. Initialize them with zero.
+///
+/// * `dw_pix2rgb` - gradient of the loss with respect to the image
+/// * `dw_point2splat` - same layout as `point2splat`. Only the position in the pixel coordinate (`0..2`)
+///   and the inverse of the covariance (`2..5`) are written. This is the input of [`project_backward`]
+/// * `dw_point2gauss` - same layout as the output of [`diff_point2gauss`].
+///   Only the color (`3..6`) and the opacity (`6`) are written
+///
+/// The order of the depth is assumed to be constant.
+#[allow(clippy::too_many_arguments)]
+pub fn rasterize_backward(
+    point2gauss: &[f32],
+    point2splat: &[f32],
+    tile2idx: &[usize],
+    idx2point: &[usize],
+    img_shape: (usize, usize),
+    tile_size: usize,
+    dw_pix2rgb: &[f32],
+    dw_point2splat: &mut [f32],
+    dw_point2gauss: &mut [f32],
+) {
+    rasterize_backward_with_cutoff(
+        point2gauss,
+        point2splat,
+        tile2idx,
+        idx2point,
+        img_shape,
+        tile_size,
+        dw_pix2rgb,
+        dw_point2splat,
+        dw_point2gauss,
+        CUTOFF,
+    )
+}
+
+/// [`rasterize_backward`] with the specified thresholds
+#[allow(clippy::too_many_arguments)]
+pub fn rasterize_backward_with_cutoff(
+    point2gauss: &[f32],
+    point2splat: &[f32],
+    tile2idx: &[usize],
+    idx2point: &[usize],
+    img_shape: (usize, usize),
+    tile_size: usize,
+    dw_pix2rgb: &[f32],
+    dw_point2splat: &mut [f32],
+    dw_point2gauss: &mut [f32],
+    cutoff: Cutoff,
+) {
     assert_eq!(point2gauss.len() % NDOF_GAUSS, 0);
     assert_eq!(point2splat.len() % NDOF_SPLAT, 0);
     assert_eq!(
@@ -420,11 +509,8 @@ pub fn diff_point2gauss_with_cutoff(
         point2splat.len() / NDOF_SPLAT
     );
     assert_eq!(dw_pix2rgb.len(), img_shape.1 * img_shape.0 * 3);
-    let mut dw_point2gauss = vec![0f32; point2gauss.len()];
-    let point2dsigma2inv: Vec<[[f32; 6]; 3]> = point2gauss
-        .chunks(NDOF_GAUSS)
-        .map(|g| Gauss::new(arrayref::array_ref![g, 0, NDOF_GAUSS]).dw_sigma2inv(mvp, &img_shape))
-        .collect();
+    assert_eq!(dw_point2splat.len(), point2splat.len());
+    assert_eq!(dw_point2gauss.len(), point2gauss.len());
     for (ih, iw) in itertools::iproduct!(0..img_shape.1, 0..img_shape.0) {
         let dw_rgb = arrayref::array_ref!(dw_pix2rgb, (ih * img_shape.0 + iw) * 3, 3);
         let tile_shape: (usize, usize) = (img_shape.0 / tile_size, img_shape.1 / tile_size);
@@ -489,30 +575,73 @@ pub fn diff_point2gauss_with_cutoff(
                 j_point * NDOF_SPLAT,
                 NDOF_SPLAT
             ]);
-            let gauss = Gauss::new(arrayref::array_ref![
-                point2gauss,
-                j_point * NDOF_GAUSS,
-                NDOF_GAUSS
-            ]);
-            let d_sigma2inv = &point2dsigma2inv[j_point];
             let d = del_geo_core::vec2::sub(&pix_center, splat.pos_pix());
-            let weight = splat.weight(&pix_center);
-            for is in 0..6 {
-                let v0 = dcdaj * alpha * -0.5 * d[0] * d[0] * d_sigma2inv[0][is];
-                let v1 = dcdaj * alpha * -0.5 * d[0] * d[1] * d_sigma2inv[1][is] * 2.0;
-                let v2 = dcdaj * alpha * -0.5 * d[1] * d[1] * d_sigma2inv[2][is];
-                dw_point2gauss[j_point * NDOF_GAUSS + 7 + is] += v0 + v1 + v2;
-            }
             // opacity derivative
-            dw_point2gauss[j_point * NDOF_GAUSS + 6] += dcdaj * weight;
-            // position derivative
-            let dlogalpha = gauss.dw_log_weight_dpos(mvp, &img_shape, splat.sigma_inv(), &d);
-            for i_dim in 0..3 {
-                dw_point2gauss[j_point * NDOF_GAUSS + i_dim] += dcdaj * alpha * dlogalpha[i_dim];
-            }
+            dw_point2gauss[j_point * NDOF_GAUSS + 6] += dcdaj * splat.weight(&pix_center);
+            // log(alpha) = -0.5 * d^T * sigma_inv * d + const.
+            let dw_logalpha = dcdaj * alpha;
+            let dw_splat = &mut dw_point2splat[j_point * NDOF_SPLAT..(j_point + 1) * NDOF_SPLAT];
+            let sigma_inv_d = del_geo_core::mat2_sym::mult_vec(splat.sigma_inv(), &d);
+            dw_splat[0] += dw_logalpha * sigma_inv_d[0];
+            dw_splat[1] += dw_logalpha * sigma_inv_d[1];
+            dw_splat[2] += dw_logalpha * -0.5 * d[0] * d[0];
+            dw_splat[3] -= dw_logalpha * d[0] * d[1];
+            dw_splat[4] += dw_logalpha * -0.5 * d[1] * d[1];
         }
     }
-    dw_point2gauss
+}
+
+/// gradient of the loss with respect to the input of [`project`]
+///
+/// The gradient is **added** to `dw_point2gauss`.
+///
+/// * `point2splat` - output of [`project`]
+/// * `dw_point2splat` - output of [`rasterize_backward`] for this view only
+/// * `dw_point2gauss` - same layout as the output of [`diff_point2gauss`].
+///   Only the position (`0..3`), the scale (`7..10`), and the rotation (`10..13`) are written
+pub fn project_backward(
+    point2gauss: &[f32],
+    point2splat: &[f32],
+    mvp: &[f32; 16],
+    img_shape: (usize, usize),
+    dw_point2splat: &[f32],
+    dw_point2gauss: &mut [f32],
+) {
+    assert_eq!(point2gauss.len() % NDOF_GAUSS, 0);
+    let num_point = point2gauss.len() / NDOF_GAUSS;
+    assert_eq!(point2splat.len(), num_point * NDOF_SPLAT);
+    assert_eq!(dw_point2splat.len(), num_point * NDOF_SPLAT);
+    assert_eq!(dw_point2gauss.len(), point2gauss.len());
+    for (i_point, dw_gauss) in dw_point2gauss.chunks_mut(NDOF_GAUSS).enumerate() {
+        let dw_splat = arrayref::array_ref![dw_point2splat, i_point * NDOF_SPLAT, NDOF_SPLAT];
+        let (dw_pos_pix, dw_sigma2inv) =
+            arrayref::array_refs![arrayref::array_ref![dw_splat, 0, 5], 2, 3];
+        // the projection of the point that is not drawn may be infinite
+        if dw_splat[..5].iter().all(|&v| v == 0.) {
+            continue;
+        }
+        let gauss = Gauss::new(arrayref::array_ref![
+            point2gauss,
+            i_point * NDOF_GAUSS,
+            NDOF_GAUSS
+        ]);
+        let splat = Splat::new(arrayref::array_ref![
+            point2splat,
+            i_point * NDOF_SPLAT,
+            NDOF_SPLAT
+        ]);
+        let dw_pos = gauss.dw_pos(mvp, &img_shape, splat.sigma_inv(), dw_pos_pix, dw_sigma2inv);
+        for i_dim in 0..3 {
+            dw_gauss[i_dim] += dw_pos[i_dim];
+        }
+        // scale and rotation
+        let d_sigma2inv = gauss.dw_sigma2inv(mvp, &img_shape);
+        for i in 0..6 {
+            dw_gauss[7 + i] += (0..3)
+                .map(|k| dw_sigma2inv[k] * d_sigma2inv[k][i])
+                .sum::<f32>();
+        }
+    }
 }
 
 pub trait Splat2 {
@@ -683,6 +812,100 @@ mod tests {
                 (diff - ana).abs() < 1.0e-3 * diff.abs() + 0.02,
                 "point {i_point} dof {i_dof}: {diff} vs {ana}"
             );
+        }
+    }
+
+    /// check the gradient of the 2D Gaussians against the finite difference of `rasterize`
+    #[test]
+    fn rasterize_backward_matches_finite_difference() {
+        let cutoff = Cutoff {
+            alpha: 1.0e-7,
+            transfer: 1.0e-6,
+            dist2: f32::INFINITY,
+        };
+        let point2gauss = scene();
+        let point2splat = project(&point2gauss, &world2ndc());
+        let (tile2idx, idx2point) = tile2point_front_to_back(&point2splat, IMG_SHAPE);
+        let weight: Vec<f32> = (0..IMG_SHAPE.0 * IMG_SHAPE.1 * 3)
+            .map(|i| (i as f32 * 0.037).sin() + (i as f32 * 0.0021).cos())
+            .collect();
+        let loss = |point2splat: &[f32]| -> f64 {
+            let img = rasterize_with_cutoff(
+                &point2gauss,
+                point2splat,
+                &tile2idx,
+                &idx2point,
+                IMG_SHAPE,
+                TILE_SIZE,
+                cutoff,
+            );
+            img.iter()
+                .zip(&weight)
+                .map(|(&a, &b)| a as f64 * b as f64)
+                .sum()
+        };
+        let mut dw_point2splat = vec![0f32; point2splat.len()];
+        let mut dw_point2gauss = vec![0f32; point2gauss.len()];
+        rasterize_backward_with_cutoff(
+            &point2gauss,
+            &point2splat,
+            &tile2idx,
+            &idx2point,
+            IMG_SHAPE,
+            TILE_SIZE,
+            &weight,
+            &mut dw_point2splat,
+            &mut dw_point2gauss,
+            cutoff,
+        );
+        for (i_point, i_dof) in itertools::iproduct!(0..3, 0..5) {
+            let i = i_point * NDOF_SPLAT + i_dof;
+            // the position is in pixels, while the inverse of the covariance is much smaller
+            let eps = if i_dof < 2 { 1.0e-2f32 } else { 1.0e-5 };
+            let perturbed = |eps: f32| {
+                let mut p = point2splat.clone();
+                p[i] += eps;
+                (loss(&p), p[i] as f64)
+            };
+            let ((l1, x1), (l0, x0)) = (perturbed(eps), perturbed(-eps));
+            let diff = (l1 - l0) / (x1 - x0);
+            let ana = dw_point2splat[i] as f64;
+            assert!(
+                (diff - ana).abs() < 5.0e-3 * diff.abs() + 0.02,
+                "point {i_point} dof {i_dof}: {diff} vs {ana}"
+            );
+        }
+    }
+
+    /// the gradients are added to the output, and the point without the gradient is skipped
+    #[test]
+    fn project_backward_adds_gradient() {
+        let mvp = world2ndc();
+        let point2gauss = scene();
+        let mut point2splat = project(&point2gauss, &mvp);
+        let mut dw_point2splat = vec![0f32; point2splat.len()];
+        // the first point is not drawn and its projection is broken
+        point2splat[..NDOF_SPLAT].fill(f32::NAN);
+        for dw_splat in dw_point2splat.chunks_mut(NDOF_SPLAT).skip(1) {
+            dw_splat[..5].copy_from_slice(&[0.3, -0.2, 5., -3., 4.]);
+        }
+        let run = |init: f32| {
+            let mut dw_point2gauss = vec![init; point2gauss.len()];
+            project_backward(
+                &point2gauss,
+                &point2splat,
+                &mvp,
+                IMG_SHAPE,
+                &dw_point2splat,
+                &mut dw_point2gauss,
+            );
+            dw_point2gauss
+        };
+        let (from_zero, from_one) = (run(0.), run(1.));
+        assert!(from_zero[..NDOF_GAUSS].iter().all(|&v| v == 0.));
+        assert!(from_zero[NDOF_GAUSS..].iter().any(|&v| v != 0.));
+        for (a, b) in from_zero.iter().zip(&from_one) {
+            assert!((a + 1. - b).abs() < 1.0e-5 * (1. + a.abs()), "{a} {b}");
         }
     }
 
