@@ -6,13 +6,9 @@
 //! * The size of the arrays is checked, but the indices in them are not
 
 mod kernels;
-mod mtlvec;
 pub mod pnt2sh;
-pub mod scan;
-pub mod sort;
 pub mod splat_gauss;
-mod stream;
 pub mod tile_acceleration;
 
-pub use mtlvec::{MtlVec, MtlVecMut};
-pub use stream::Stream;
+pub use del_objc2_metal;
+pub use del_objc2_metal::{MtlVec, MtlVecMut, Stream};

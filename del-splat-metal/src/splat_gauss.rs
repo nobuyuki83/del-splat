@@ -1,6 +1,7 @@
 //! splatting of 3D Gaussians: `project` them to 2D Gaussians, list these for each tile, then rasterize
 
-use crate::{stream::Groups, MtlVec, MtlVecMut, Stream};
+use crate::{kernels::SPLAT_GAUSS, MtlVec, MtlVecMut, Stream};
+use del_objc2_metal::Groups;
 
 /// Project 3D Gaussians to 2D Gaussians on the image.
 /// See `del_splat_cpu::splat_gauss::project` for the arguments
@@ -22,7 +23,7 @@ pub fn project(
     assert_eq!(pnt2pixxyndcz.n, num_pnt * 3);
     assert_eq!(pnt2pixcovinv.n, num_pnt * 3);
     assert_eq!(pnt2pixaabb.n, num_pnt * 4);
-    stream.launch("splat_gauss", "project", num_pnt, |b| {
+    stream.launch(&SPLAT_GAUSS, "project", num_pnt, |b| {
         b.arg_vec(pnt2xyz);
         b.arg_vec(pnt2quat);
         b.arg_vec(pnt2scale);
@@ -31,7 +32,8 @@ pub fn project(
         b.arg_vec(pnt2pixxyndcz);
         b.arg_vec(pnt2pixcovinv);
         b.arg_vec(pnt2pixaabb);
-    })
+    })?;
+    Ok(())
 }
 
 /// List of the points for each tile, sorted from back to front.
@@ -107,7 +109,7 @@ pub fn rasterize_with_tile(
         // The total for the largest tile is within the limit of 32KB
         memory: &[num_thread * 16, (num_thread * 12).next_multiple_of(16), 16],
     };
-    stream.launch_groups("splat_gauss", "rasterize_with_tile", groups, |b| {
+    stream.launch_groups(&SPLAT_GAUSS, "rasterize_with_tile", groups, |b| {
         b.arg_array(&[img_shape.0, img_shape.1, tile_shape.0 as u32, tile_size]);
         b.arg_vec(pix2rgb);
         b.arg_vec(pnt2pixxyndcz);
@@ -116,5 +118,6 @@ pub fn rasterize_with_tile(
         b.arg_vec(pnt2rgb);
         b.arg_vec(tile2idx);
         b.arg_vec(idx2pnt);
-    })
+    })?;
+    Ok(())
 }

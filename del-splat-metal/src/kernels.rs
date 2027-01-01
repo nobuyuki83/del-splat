@@ -1,12 +1,18 @@
 //! Source code of the kernels, which are compiled at run time so that Xcode is not necessary for the build
 
-/// * `module` - name of the file in the `metal` directory
-pub(crate) fn get(module: &str) -> Option<&'static str> {
-    match module {
-        "array1d" => Some(include_str!("../metal/array1d.metal")),
-        "pnt2sh" => Some(include_str!("../metal/pnt2sh.metal")),
-        "splat_gauss" => Some(include_str!("../metal/splat_gauss.metal")),
-        "tile_acceleration" => Some(include_str!("../metal/tile_acceleration.metal")),
-        _ => None,
-    }
-}
+use del_objc2_metal::Module;
+
+pub(crate) const PNT2SH: Module = Module {
+    name: "pnt2sh",
+    source: include_str!("../metal/pnt2sh.metal"),
+};
+
+pub(crate) const SPLAT_GAUSS: Module = Module {
+    name: "splat_gauss",
+    source: include_str!("../metal/splat_gauss.metal"),
+};
+
+pub(crate) const TILE_ACCELERATION: Module = Module {
+    name: "tile_acceleration",
+    source: include_str!("../metal/tile_acceleration.metal"),
+};

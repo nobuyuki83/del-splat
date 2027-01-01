@@ -10,26 +10,7 @@ include = ["src/**", "metal/**"]
 # This crate is empty on the other platforms
 [target.'cfg(target_os = "macos")'.dependencies]
 anyhow.workspace = true
-objc2 = "0.6.4"
-objc2-foundation = { version = "0.3.2", default-features = false, features = [
-    "std",
-    "NSError",
-    "NSString",
-] }
-objc2-metal = { version = "0.3.2", default-features = false, features = [
-    "std",
-    "MTLAllocation",
-    "MTLBuffer",
-    "MTLCommandBuffer",
-    "MTLCommandEncoder",
-    "MTLCommandQueue",
-    "MTLComputeCommandEncoder",
-    "MTLComputePipeline",
-    "MTLDevice",
-    "MTLLibrary",
-    "MTLResource",
-    "MTLTypes",
-] }
+del-objc2-metal.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

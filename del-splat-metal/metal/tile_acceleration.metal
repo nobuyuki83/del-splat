@@ -58,16 +58,6 @@ kernel void list_visible(
     vis2key[i_vis] = as_type<uint>(zp1);
 }
 
-/// out[i] = in[idx[i]]
-kernel void permute(
-    device const uint* in [[buffer(0)]],
-    device const uint* idx [[buffer(1)]],
-    device uint* out [[buffer(2)]],
-    uint i [[thread_position_in_grid]])
-{
-    out[i] = in[idx[i]];
-}
-
 /// Write the pairs of the tile and the point.
 /// `ord2pnt`: the points sorted by the depth, `ord2idx`: where to write for each of the sorted points
 kernel void fill_index_info(

@@ -211,7 +211,7 @@ source = "git+https://github.com/nobuyuki83/del-geo.git#668f2358b923c0edb4762c3b
 [[package]]
 name = "del-msh-cpu"
 version = "0.1.54"
-source = "git+https://github.com/nobuyuki83/del-msh.git#1f860b61bd59c076ad9c7b328d87e825026b3d21"
+source = "git+https://github.com/nobuyuki83/del-msh.git#25c3c5af217c0b1e10973a78dd8c58bd6dffbbac"
 dependencies = [
  "anyhow",
  "arrayref",
@@ -221,6 +221,16 @@ dependencies = [
  "rand 0.10.5",
  "rayon",
  "slice-of-array",
+]
+
+[[package]]
+name = "del-objc2-metal"
+version = "0.1.0"
+source = "git+https://github.com/nobuyuki83/del-objc2-metal.git#c0ebe9c9557fb845ac593e035cc34df30633746d"
+dependencies = [
+ "objc2",
+ "objc2-foundation",
+ "objc2-metal",
 ]
 
 [[package]]
@@ -271,10 +281,8 @@ dependencies = [
  "del-canvas",
  "del-geo-core 0.1.44 (git+https://github.com/nobuyuki83/del-geo.git)",
  "del-msh-cpu",
+ "del-objc2-metal",
  "del-splat-cpu",
- "objc2",
- "objc2-foundation",
- "objc2-metal",
  "rand 0.9.5",
  "rand_chacha",
  "slice-of-array",

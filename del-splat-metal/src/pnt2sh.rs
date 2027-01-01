@@ -1,6 +1,6 @@
 //! view-dependent color using the spherical harmonics (SH)
 
-use crate::{MtlVec, MtlVecMut, Stream};
+use crate::{kernels::PNT2SH, MtlVec, MtlVecMut, Stream};
 
 /// Compute the color of the points seen from the camera.
 /// See `del_splat_cpu::pnt2sh::to_rgb` for the arguments
@@ -66,7 +66,7 @@ fn launch(
     let (aabb, img_w, img_h) = visible.map_or((pnt2xyz, -1., -1.), |(a, shape)| {
         (a, shape.0 as f32, shape.1 as f32)
     });
-    stream.launch("pnt2sh", "to_rgb", num_pnt, |b| {
+    stream.launch(&PNT2SH, "to_rgb", num_pnt, |b| {
         b.arg_vec(pnt2xyz);
         b.arg_vec(pnt2rgbdc);
         b.arg_vec(pnt2sh);
@@ -74,5 +74,6 @@ fn launch(
         b.arg_array(&[cam_pos[0], cam_pos[1], cam_pos[2], img_w, img_h]);
         b.arg_vec(aabb);
         b.arg_vec(pnt2rgb);
-    })
+    })?;
+    Ok(())
 }

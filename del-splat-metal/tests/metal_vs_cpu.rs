@@ -3,7 +3,7 @@
 //! check that the Metal implementation gives the same result as the CPU implementation
 
 use del_splat_metal::{
-    pnt2sh, scan, sort, splat_gauss, tile_acceleration::Workspace, MtlVec, MtlVecMut, Stream,
+    pnt2sh, splat_gauss, tile_acceleration::Workspace, MtlVec, MtlVecMut, Stream,
 };
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -363,61 +363,5 @@ fn sh_color() {
         }
         let actual = rgb.copy_to_host(stream).unwrap();
         assert_close(&actual, &expected, 0., 1.0e-5, "rgb");
-    }
-}
-
-/// around the size of the group (256) and its square, where the number of the levels changes
-const SIZES: [usize; 11] = [0, 1, 31, 255, 256, 257, 5000, 65535, 65536, 65537, 300_000];
-
-#[test]
-fn exclusive_scan() {
-    let stream = &mut Stream::new().unwrap();
-    let mut rng = ChaCha8Rng::seed_from_u64(3);
-    let ws = &mut scan::Workspace::default();
-    for n in SIZES {
-        let input: Vec<u32> = (0..n).map(|_| rng.random_range(0..100)).collect();
-        let expected: Vec<u32> = input
-            .iter()
-            .scan(0, |sum, v| {
-                *sum += v;
-                Some(*sum - v)
-            })
-            .collect();
-        let a = MtlVecMut::from_slice(stream, &input).unwrap();
-        let b = MtlVecMut::zeros(stream, n).unwrap();
-        scan::exclusive_scan(stream, &a, &b, ws).unwrap();
-        scan::exclusive_scan(stream, &a, &a, ws).unwrap();
-        assert!(b.copy_to_host(stream).unwrap() == expected, "n={n}");
-        assert!(
-            a.copy_to_host(stream).unwrap() == expected,
-            "in place, n={n}"
-        );
-    }
-}
-
-#[test]
-fn sort_by_key() {
-    let stream = &mut Stream::new().unwrap();
-    let mut rng = ChaCha8Rng::seed_from_u64(4);
-    let ws = &mut sort::Workspace::default();
-    for n in SIZES {
-        // the last one has many pairs with the same key, whose order should be kept
-        for (num_bit, max) in [(32, u32::MAX), (13, (1 << 13) - 1), (3, 7), (32, 2)] {
-            let keys: Vec<u32> = (0..n).map(|_| rng.random_range(0..=max)).collect();
-            let mut expected: Vec<(u32, u32)> = keys.iter().copied().zip(0..).collect();
-            expected.sort_by_key(|a| a.0);
-            let vals: Vec<u32> = (0..n as u32).collect();
-            let k = [&keys, &keys].map(|v| MtlVecMut::from_slice(stream, v).unwrap());
-            let v = [&vals, &vals].map(|v| MtlVecMut::from_slice(stream, v).unwrap());
-            let i = sort::sort_by_key_u32_u32(stream, [&k[0], &k[1]], [&v[0], &v[1]], num_bit, ws)
-                .unwrap();
-            let actual: Vec<(u32, u32)> = k[i]
-                .copy_to_host(stream)
-                .unwrap()
-                .into_iter()
-                .zip(v[i].copy_to_host(stream).unwrap())
-                .collect();
-            assert!(actual == expected, "n={n}, num_bit={num_bit}");
-        }
     }
 }
