@@ -32,7 +32,7 @@ impl del_splat_core::splat_point2::XyRgb for Point {
 
 fn main() -> anyhow::Result<()> {
     let (tri2vtx, vtx2xyz, _vtx2uv) = {
-        let mut obj = del_msh_cpu::io_wavefront_obj::WavefrontObj::<usize, f32>::new();
+        let mut obj = del_msh_cpu::io::wavefront_obj::WavefrontObj::<usize, f32>::new();
         obj.load("asset/spot/spot_triangulated.obj")?;
         obj.unified_xyz_uv_as_trimesh()
     };

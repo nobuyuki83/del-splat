@@ -2,7 +2,7 @@
 
 ## Dependencies on the sibling repositories
 
-This repository depends on the sibling repositories `del-geo`, `del-msh`, `del-canvas`, `del-dlpack` and `del-cudarc`,
+This repository depends on the sibling repositories `del-geo`, `del-msh`, `del-canvas`, `del-dlpack`, `del-cudarc` and `del-objc2-metal`,
 which are checked out next to this one. Each `Cargo.toml` has two alternative blocks for them:
 
 - `# for develop`: local path (e.g., `del-geo-core = {path = "../del-geo/del-geo-core" }`)
@@ -13,7 +13,7 @@ The local path may be used while developing, but **it must never be committed**,
 
 | File | Dependencies to switch |
 | --- | --- |
-| `Cargo.toml` | `del-geo-core`, `del-msh-cpu`, `del-canvas`, `del-dlpack` |
+| `Cargo.toml` | `del-geo-core`, `del-msh-cpu`, `del-canvas`, `del-dlpack`, `del-objc2-metal` |
 | `del-splat-cuda/Cargo.toml` | `del-cudarc`, `del-geo-core`, `del-msh-cpu`, `del-canvas`, `del-geo-cpp-headers` |
 
 Paths inside this repository (`del-splat-cpu`, `del-splat-cuda`) stay as they are.
@@ -44,7 +44,7 @@ When asked to commit, follow these steps in order:
 4. Run `cargo update` and `cargo update --manifest-path del-splat-cuda/Cargo.toml` to use the latest commits of the online repositories.
    The root `Cargo.lock` is tracked, so commit it together. It fixes the commits of all the dependencies, and the CI uses the same ones.
    - Do this after the step 2. While the local paths are used, `Cargo.lock` does not have the commits of the sibling repositories.
-     `grep -A2 -E '^name = "del-(geo|msh|canvas|dlpack|cudarc)' Cargo.lock` should show a `source` line for every package.
+     `grep -A2 -E '^name = "del-(geo|msh|canvas|dlpack|cudarc|objc2-metal)' Cargo.lock` should show a `source` line for every package.
      If not, abort.
 5. Run `cargo fmt --all`, which the CI also checks. Do this after the step 2, because it also formats the sibling repositories used by a local path.
    Then run `cargo tree --workspace -i cudarc`. It should fail with "did not match any packages". Otherwise the CI fails without CUDA, so abort.

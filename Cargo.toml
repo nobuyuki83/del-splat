@@ -1,7 +1,8 @@
 [workspace]
 members = [
     "del-splat-cpu",
-    "del-splat-dlpack"
+    "del-splat-dlpack",
+    "del-splat-metal"
 ]
 exclude = [
     "del-splat-cuda"
@@ -35,6 +36,7 @@ del-splat-cpu = {path= "del-splat-cpu" }
 #del-msh-cpu = { path="../del-msh/del-msh-cpu" }
 #del-canvas = { path = "../del-canvas"}
 #del-dlpack = {path ="../del-dlpack"}
+#del-objc2-metal = {path = "../del-objc2-metal"}
 
 
 # for push
@@ -42,6 +44,7 @@ del-geo-core = { git = "https://github.com/nobuyuki83/del-geo.git"}
 del-msh-cpu = { git = "https://github.com/nobuyuki83/del-msh.git" }
 del-canvas = {git="https://github.com/nobuyuki83/del-canvas.git"}
 del-dlpack = {git="https://github.com/nobuyuki83/del-dlpack"}
+del-objc2-metal = {git="https://github.com/nobuyuki83/del-objc2-metal.git"}
 
 # for deploy
 # del-geo-core = "0.1.32"

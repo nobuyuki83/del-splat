@@ -1,0 +1,23 @@
+[package]
+name = "del-splat-metal"
+description = "Metal implementation of the splatting in del-splat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+include = ["src/**", "metal/**"]
+
+# This crate is empty on the other platforms
+[target.'cfg(target_os = "macos")'.dependencies]
+anyhow.workspace = true
+del-objc2-metal.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+del-canvas.workspace = true
+del-geo-core.workspace = true
+del-msh-cpu.workspace = true
+del-splat-cpu.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+slice-of-array.workspace = true
